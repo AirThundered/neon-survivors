@@ -1,0 +1,105 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare Android project
+        run: |
+          mkdir -p android-app/app/src/main/java/com/neonsurvivors android-app/app/src/main/assets android-app/app/src/main/res/drawable-nodpi
+          cp index.html manifest.webmanifest sw.js android-app/app/src/main/assets/
+          cp icon-*.png android-app/app/src/main/assets/
+          if [ -f apple-touch-icon.png ]; then cp apple-touch-icon.png android-app/app/src/main/assets/; fi
+          cp icon-192.png android-app/app/src/main/res/drawable-nodpi/icon.png
+          cat > android-app/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'NeonSurvivors'
+          include ':app'
+          EOF
+          cat > android-app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+          cat > android-app/app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.neonsurvivors'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.neonsurvivors'
+                  minSdk 23
+                  targetSdk 28
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+          cat > android-app/app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="Neon Survivors" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > android-app/app/src/main/java/com/neonsurvivors/MainActivity.java <<'EOF'
+          package com.neonsurvivors;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          public class MainActivity extends Activity {
+              private WebView game;
+              private void fullscreen() {
+                  getWindow().getDecorView().setSystemUiVisibility(
+                      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
+                      View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                      View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+              }
+              @Override public void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  fullscreen();
+                  game = new WebView(this);
+                  WebSettings settings = game.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(false);
+                  settings.setAllowContentAccess(false);
+                  setContentView(game);
+                  game.loadUrl("file:///android_asset/index.html");
+              }
+              @Override public void onWindowFocusChanged(boolean focus) {
+                  super.onWindowFocusChanged(focus);
+                  if (focus) fullscreen();
+              }
+              @Override public void onPause() { super.onPause(); if (game != null) game.onPause(); }
+              @Override public void onResume() { super.onResume(); if (game != null) game.onResume(); }
+          }
+          EOF
+      - name: Build APK
+        run: gradle -p android-app :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Neon-Survivors-APK
+          path: android-app/app/build/outputs/apk/debug/*.apk
