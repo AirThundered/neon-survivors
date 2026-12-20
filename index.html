@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v7.0';
+const VERSION_LABEL = 'v8.0';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -124,7 +124,17 @@ const MODES = [
   { id: 'chaos',    name: 'Хаос', desc: 'Каждую минуту новый мутатор меняет правила', cost: 1200, c: '#c58bff',
     hpMul: 1, xpMul: 1, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 1, coin: 1.3, boss0: 45, bossEvery: 50, time: 1 },
   { id: 'marathon', name: 'Марафон', desc: 'Продержись 10 минут и победи титана', cost: 1500, c: '#ffd166',
-    hpMul: 1, xpMul: 1, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 1, coin: 1.2, boss0: 45, bossEvery: 50, time: 1 }
+    hpMul: 1, xpMul: 1, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 1, coin: 1.2, boss0: 45, bossEvery: 50, time: 1 },
+  { id: 'ice',      name: 'Ледник', desc: 'Скользкий лёд, враги медленнее, каждую минуту метель', cost: 1000, c: '#9fe8ff',
+    hpMul: 1.1, xpMul: 1.1, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 1, coin: 1.3, boss0: 45, bossEvery: 50, time: 1, ice: true, slow: 0.85 },
+  { id: 'lava',     name: 'Вулкан', desc: 'Лава заливает арену: стоять на месте нельзя', cost: 1100, c: '#ff6a2b',
+    hpMul: 1, xpMul: 1, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 1, coin: 1.4, boss0: 45, bossEvery: 50, time: 1, lava: true },
+  { id: 'night',    name: 'Ночь', desc: 'Постоянная тьма, видно только вокруг героя. Опыта ×1.5', cost: 800, c: '#6a5cff',
+    hpMul: 1.2, xpMul: 1.5, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 1, coin: 1.4, boss0: 45, bossEvery: 50, time: 1 },
+  { id: 'giant',    name: 'Великаны', desc: 'Враги крупнее и крепче, но их меньше. Опыта ×1.6', cost: 900, c: '#9dff6b',
+    hpMul: 1.35, xpMul: 1.6, spawnMul: 0.6, rateMul: 1, capMul: 0.7, evMul: 1, coin: 1.2, boss0: 45, bossEvery: 50, time: 1, size: 1.6 },
+  { id: 'sprint',   name: 'Спринт', desc: '5 минут на тройной скорости. Продержись до конца', cost: 600, c: '#ffe14d',
+    hpMul: 0.85, xpMul: 2.5, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 0.7, coin: 0.9, boss0: 40, bossEvery: 60, time: 1.8, bossHpMul: 0.6, dmgMul: 0.8 }
 ];
 const MUTS = [
   { id: 'sprint',  name: 'Спринт',         desc: 'Враги быстрее на 25%' },
@@ -194,15 +204,42 @@ const SKINS = [
   { name: 'Лёд', desc: 'Холодный голубой', cost: 300, c: '#bff3ff' },
   { name: 'Лава', desc: 'Раскалённый красный', cost: 500, c: '#ff5a3c' },
   { name: 'Лайм', desc: 'Кислотно-зелёный', cost: 500, c: '#b6ff3c' },
-  { name: 'Радуга', desc: 'Переливается всеми цветами', cost: 1500, c: 'rainbow' }
+  { name: 'Радуга', desc: 'Переливается всеми цветами', cost: 1500, c: 'rainbow' },
+  { name: 'Сакура', desc: 'Нежно-розовый', cost: 600, c: '#ff9ecf' },
+  { name: 'Космос', desc: 'Глубокий фиолетово-синий', cost: 600, c: '#6a5cff' },
+  { name: 'Мята', desc: 'Свежий бирюзовый', cost: 500, c: '#7dffcf' },
+  { name: 'Кровь', desc: 'Тёмно-красный', cost: 600, c: '#c1121f' },
+  { name: 'Хром', desc: 'Холодный металл', cost: 700, c: '#d9e2ec' },
+  { name: 'Пульс', desc: 'Мигает голубым и белым', cost: 1200, c: 'pulse' },
+  { name: 'Закат', desc: 'Переливается от красного к жёлтому', cost: 1500, c: 'sunset' }
 ];
 const TRAILS = [
   { name: 'Без следа', desc: 'Чисто и просто', cost: 0 },
   { name: 'Искры', desc: 'Золотые искры за спиной', cost: 400 },
   { name: 'Комета', desc: 'Шлейф цвета твоего скина', cost: 800 },
-  { name: 'Радужный след', desc: 'Разноцветный шлейф', cost: 1800 }
+  { name: 'Радужный след', desc: 'Разноцветный шлейф', cost: 1800 },
+  { name: 'Пламя', desc: 'Огненный хвост, летит вверх', cost: 900 },
+  { name: 'Звёздная пыль', desc: 'Мелкие белые искорки', cost: 1000 },
+  { name: 'Неон-линия', desc: 'Тонкая светящаяся линия', cost: 1300 }
 ];
-const TABS = ['Тело', 'Бой', 'Припасы', 'Скины', 'Следы'];
+const TABS = ['Тело', 'Бой', 'Запас', 'Скины', 'Следы', 'Арена', 'Пули'];
+const ARENAS = [
+  { name: 'Классика', desc: 'Цвет меняется по зонам', cost: 0, bg: null },
+  { name: 'Синтвейв', desc: 'Пурпур и розовая сетка', cost: 600, bg: '#14061f', grid: '#4a1a6e' },
+  { name: 'Матрица', desc: 'Зелёный код на чёрном', cost: 600, bg: '#021008', grid: '#0c4a22' },
+  { name: 'Закат', desc: 'Тёплый багровый горизонт', cost: 700, bg: '#1f0c06', grid: '#5a2410' },
+  { name: 'Глубина', desc: 'Тёмная вода и холодная сетка', cost: 700, bg: '#07141f', grid: '#1d4a66' },
+  { name: 'Чистый лист', desc: 'Чёрный фон, едва заметная сетка', cost: 400, bg: '#000000', grid: '#161616' },
+  { name: 'Радужная сетка', desc: 'Сетка переливается', cost: 1500, bg: '#07070f', grid: null, rainbow: true }
+];
+const BULLETS = [
+  { name: 'Голубые', desc: 'Стандартные трассеры', cost: 0, c: '125,249,255' },
+  { name: 'Розовые', desc: 'Неоновый розовый', cost: 300, c: '255,90,209' },
+  { name: 'Золотые', desc: 'Тёплое золото', cost: 300, c: '255,209,102' },
+  { name: 'Кислотные', desc: 'Ядовито-зелёные', cost: 400, c: '182,255,60' },
+  { name: 'Алые', desc: 'Красные, как лава', cost: 400, c: '255,77,109' },
+  { name: 'Радужные', desc: 'Каждая пуля своего цвета', cost: 1200, c: 'rainbow' }
+];
 const itMax = it => it.max || 8;
 const itCost = (it, lv) => (it.cost ? it.cost(lv) : 40 * (lv + 1));
 const bestKey = id => (M.diff === 1 ? id : id + '@' + M.diff);
@@ -301,7 +338,11 @@ const ACH = [
   { id: 'glass3', name: 'Стекло не бьётся', desc: '3 минуты в «Стеклянной пушке»', c: 80 },
   { id: 'horde3k', name: 'Лавина', desc: 'Убей 3000 врагов в «Орде»', c: 80 },
   { id: 'revive', name: 'Второй шанс', desc: 'Воскресни в забеге', c: 60 },
-  { id: 'style', name: 'Стиляга', desc: 'Купи скин или след', c: 50 }
+  { id: 'style', name: 'Стиляга', desc: 'Купи косметику в магазине', c: 50 },
+  { id: 'win_sprint', name: 'Спринтер', desc: 'Победи в режиме «Спринт»', c: 100 },
+  { id: 'ice5', name: 'Не замёрз', desc: 'Продержись 5 минут в «Леднике»', c: 80 },
+  { id: 'lava5', name: 'Огнеупорный', desc: 'Продержись 5 минут в «Вулкане»', c: 80 },
+  { id: 'night5', name: 'Ночной охотник', desc: 'Продержись 5 минут в «Ночи»', c: 80 }
 ];
 const KIND_STYLE = {
   weapon:  { c: '#ffd166', label: 'ОРУЖИЕ' },
@@ -337,6 +378,8 @@ let M = (() => {
     shop: sh,
     skin: clamp(m.skin | 0, 0, SKINS.length - 1), skins: SKINS.map((_, i) => i === 0 || !!(m.skins && m.skins[i])),
     trail: clamp(m.trail | 0, 0, TRAILS.length - 1), trails: TRAILS.map((_, i) => i === 0 || !!(m.trails && m.trails[i])),
+    arena: clamp(m.arena | 0, 0, ARENAS.length - 1), arenas: ARENAS.map((_, i) => i === 0 || !!(m.arenas && m.arenas[i])),
+    bullet: clamp(m.bullet | 0, 0, BULLETS.length - 1), bullets: BULLETS.map((_, i) => i === 0 || !!(m.bullets && m.bullets[i])),
     diff: m.diff === undefined ? 1 : clamp(m.diff | 0, 0, 2),
     ach: Object.assign({}, m.ach || {}),
     evos: Object.assign({}, m.evos || {}),
@@ -350,10 +393,12 @@ function saveMeta() { store.set('ns_meta', JSON.stringify(M)); }
 if (!M.heroes[M.hero]) M.hero = 0;
 if (!M.skins[M.skin]) M.skin = 0;
 if (!M.trails[M.trail]) M.trail = 0;
+if (!M.arenas[M.arena]) M.arena = 0;
+if (!M.bullets[M.bullet]) M.bullet = 0;
 if (!M.modes[M.mode]) M.mode = 0;
 let soundOn = store.get('ns_sound', '1') !== '0';
 let showNums = store.get('ns_nums', '1') !== '0';
-const S = Object.assign({ vib: 1, shake: 1, lefty: 0, joy: 1, fps: 0, vol: 2 }, (() => {
+const S = Object.assign({ vib: 1, shake: 1, lefty: 0, joy: 1, fps: 0, vol: 2, fx: 0, auto: 1 }, (() => {
   try { return JSON.parse(store.get('ns_settings', '{}')) || {}; } catch (e) { return {}; }
 })());
 function saveS() { store.set('ns_settings', JSON.stringify(S)); }
@@ -472,7 +517,7 @@ function newGame() {
     spawnT: 1, nextBoss: MODES[M.mode].boss0, bossCount: 0, bossKills: 0, stage: 0, shake: 0, flash: 0,
     banner: { text: '', t: 0 }, choices: [], score: 0, newBest: false, lockT: 0,
     coinsEarned: 0, settled: false, chestsOpened: 0, bonusCoins: 0, nextEvent: 40, lastChest: 0, rerolls: 2 + M.shop.rrl, back: null, revives: M.shop.revive, vk: 0,
-    md: MODES[M.mode], mid: MODES[M.mode].id, startLv: MODES[M.mode].id === 'rush' ? 3 : 0, muts: [], meteors: [], metT: 2, won: false, titan: false
+    md: MODES[M.mode], mid: MODES[M.mode].id, startLv: MODES[M.mode].id === 'rush' ? 3 : 0, muts: [], meteors: [], metT: 2, won: false, titan: false, lava: [], lavaT: 4, bliz: false
   };
 }
 
@@ -482,6 +527,7 @@ function startGame() {
   G = newGame();
   G.state = 'play';
   input.joy = null; input.dashQ = false; input.dashId = null;
+  if (G.mid !== 'classic') G.banner = { text: G.md.name + ': ' + G.md.desc, t: 3.5 };
   initAudio(); sfx('click');
 }
 function toMenu() { G = newGame(); input.joy = null; input.dashId = null; }
@@ -492,6 +538,7 @@ function resumeGame() {
 }
 
 function burst(x, y, color, n, speed, life) {
+  if (S.fx) n = Math.ceil(n * 0.5);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * TAU, s = rand(0.3, 1) * speed, lf = life * rand(0.6, 1);
     G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: lf, max: lf, c: color, r: rand(1.5, 3.8) });
@@ -566,6 +613,9 @@ function checkAch() {
   if (G.level >= 30) unlock('lvl30');
   if (G.mid === 'chaos' && G.t >= 300) unlock('chaos5');
   if (G.mid === 'glass' && G.t >= 180) unlock('glass3');
+  if (G.mid === 'ice' && G.t >= 300) unlock('ice5');
+  if (G.mid === 'lava' && G.t >= 300) unlock('lava5');
+  if (G.mid === 'night' && G.t >= 300) unlock('night5');
   if (G.mid === 'horde' && G.kills >= 3000) unlock('horde3k');
   if (!M.ach.arsenal) { let k = 0; for (const id in p.w) if (p.w[id] > 0) k++; if (k >= 5) unlock('arsenal'); }
 }
@@ -589,7 +639,8 @@ function win() {
   G.won = true;
   G.state = 'dead'; G.lockT = 1.0;
   input.joy = null; input.dashId = null;
-  G.bonusCoins += G.mid === 'marathon' ? 300 : 150;
+  G.bonusCoins += G.mid === 'marathon' ? 300 : G.mid === 'sprint' ? 120 : 150;
+  if (G.mid === 'sprint') unlock('win_sprint');
   if (G.mid === 'marathon') unlock('win_marathon');
   if (G.mid === 'rush') unlock('win_rush');
   settleRun();
@@ -632,6 +683,7 @@ function spawnEnemy(kind, x, y) {
   let hp = b.hp * hpScale() * dm.hp * G.md.hpMul * (hasMut('brittle') ? 0.7 : 1) * (hasMut('tough') ? 1.4 : 1);
   const e = { type: kind, x, y, r: b.r, speed: b.speed, hp, maxHp: hp, dmg: b.dmg * dmgScale(kind === 'boss'), xp: b.xp, color: b.color,
               flash: 0, cd: 0, st: 'walk', dx: 0, dy: 0, orbCd: 0, dead: false, pat: 0, ang: 0 };
+  if (G.md.size && kind !== 'boss') e.r *= G.md.size;
   if (kind === 'shooter') e.cd = rand(0.8, 2);
   if (kind === 'charger') e.cd = rand(1.2, 2.4);
   if (kind === 'ghost') e.cd = rand(1, 2.5);
@@ -1130,6 +1182,8 @@ const SET_ROWS = [
   { name: 'Режим левши', desc: 'Кнопка рывка слева', val: () => onOff(S.lefty), act: () => { S.lefty = S.lefty ? 0 : 1; saveS(); sfx('click'); } },
   { name: 'Размер джойстика', desc: 'Дальность хода пальца', val: () => ['малый', 'средний', 'большой'][S.joy], act: () => { S.joy = (S.joy + 1) % 3; applySettings(); saveS(); sfx('click'); } },
   { name: 'Счётчик FPS', desc: 'Показывать кадры в секунду', val: () => onOff(S.fps), act: () => { S.fps = S.fps ? 0 : 1; saveS(); sfx('click'); } },
+  { name: 'Эффекты', desc: 'Лёгкие: меньше частиц, плавнее на слабых телефонах', val: () => (S.fx ? 'лёгкие' : 'полные'), act: () => { S.fx = S.fx ? 0 : 1; saveS(); sfx('click'); } },
+  { name: 'Автопауза', desc: 'Ставить игру на паузу при сворачивании', val: () => onOff(S.auto), act: () => { S.auto = S.auto ? 0 : 1; saveS(); sfx('click'); } },
   { name: 'Копировать сохранение', desc: 'Код для переноса на другое устройство', val: () => 'код', cmd: true, act: () => copySave() },
   { name: 'Загрузить сохранение', desc: 'Вставить код с другого устройства', val: () => 'ввод', cmd: true, act: () => loadSave() },
   { name: 'Сбросить прогресс', desc: 'Стирает искры, героев и награды', val: () => (uiTime - armReset < 3 ? 'ещё раз!' : 'стереть'), cmd: true, warn: true, act: () => resetAll() }
@@ -1238,12 +1292,25 @@ function update(dt) {
     G.parts.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.25, max: 0.25, c: COL.cyan, r: 7 });
   } else {
     vx = dx * mag * p.speed; vy = dy * mag * p.speed;
+    if (G.md.ice) {
+      const k = 1 - Math.exp(-dt * 2.4);
+      p.ivx = (p.ivx || 0) + (vx - (p.ivx || 0)) * k; p.ivy = (p.ivy || 0) + (vy - (p.ivy || 0)) * k;
+      vx = p.ivx; vy = p.ivy;
+    }
   }
   p.x = clamp(p.x + vx * dt, p.r, W - p.r);
   p.y = clamp(p.y + vy * dt, p.r, H - p.r);
   if (M.trail && (vx * vx + vy * vy) > 400) {
-    const tc = M.trail === 1 ? COL.gold : M.trail === 2 ? skinColor(HEROES[M.hero].color) : 'hsl(' + Math.floor((G.t * 220) % 360) + ',100%,62%)';
-    G.parts.push({ x: p.x - vx * 0.012 + rand(-3, 3), y: p.y - vy * 0.012 + rand(-3, 3), vx: M.trail === 1 ? rand(-30, 30) : 0, vy: M.trail === 1 ? rand(-30, 30) : 0, life: M.trail === 1 ? 0.5 : 0.35, max: M.trail === 1 ? 0.5 : 0.35, c: tc, r: M.trail === 1 ? 2.2 : 5 });
+    const sc = skinColor(HEROES[M.hero].color), hue = 'hsl(' + Math.floor((G.t * 220) % 360) + ',100%,62%)';
+    const px = p.x - vx * 0.012 + rand(-3, 3), py = p.y - vy * 0.012 + rand(-3, 3);
+    switch (TRAILS[M.trail].name) {
+      case 'Искры': G.parts.push({ x: px, y: py, vx: rand(-30, 30), vy: rand(-30, 30), life: 0.5, max: 0.5, c: COL.gold, r: 2.2 }); break;
+      case 'Комета': G.parts.push({ x: px, y: py, vx: 0, vy: 0, life: 0.35, max: 0.35, c: sc, r: 5 }); break;
+      case 'Радужный след': G.parts.push({ x: px, y: py, vx: 0, vy: 0, life: 0.35, max: 0.35, c: hue, r: 5 }); break;
+      case 'Пламя': G.parts.push({ x: px, y: py, vx: rand(-15, 15), vy: rand(-70, -30), life: 0.45, max: 0.45, c: Math.random() < 0.5 ? '#ff7a1f' : '#ffd166', r: 4 }); break;
+      case 'Звёздная пыль': G.parts.push({ x: px + rand(-8, 8), y: py + rand(-8, 8), vx: rand(-20, 20), vy: rand(-20, 20), life: 0.7, max: 0.7, c: '#ffffff', r: 1.8 }); break;
+      case 'Неон-линия': G.parts.push({ x: px, y: py, vx: 0, vy: 0, life: 0.6, max: 0.6, c: sc, r: 3 }); break;
+    }
   }
 
   // автострельба бластера по ближайшему врагу
@@ -1277,7 +1344,7 @@ function update(dt) {
   G.spawnT -= dt;
   if (G.spawnT <= 0 && G.enemies.length < TUNE.spawnCap * G.md.capMul) {
     const ramp = G.md.ramp ? clamp(0.3 + G.t / G.md.ramp, 0, 1) : 1;
-    const n = Math.max(1, Math.ceil((1 + Math.floor(effT() / TUNE.spawnN)) * G.md.spawnMul * ramp));
+    const n = Math.max(1, Math.ceil((1 + Math.floor(effT() / TUNE.spawnN)) * G.md.spawnMul * ramp * (G.bliz ? 1.7 : 1)));
     for (let i = 0; i < n; i++) spawnEnemy();
     G.spawnT = Math.max(TUNE.spawnMin, 1.1 - effT() * TUNE.spawnRate) / G.md.rateMul;
   }
@@ -1308,6 +1375,30 @@ function update(dt) {
     G.goldT = (G.goldT === undefined ? 8 : G.goldT) - dt;
     if (G.goldT <= 0) { G.goldT = 22; spawnEnemy('goblin'); }
   }
+  if (G.mid === 'sprint' && G.t >= 300) win();
+  if (G.md.ice) {
+    const on = G.t >= 50 && (G.t % 60) >= 50;
+    if (on && !G.bliz) { G.banner = { text: 'МЕТЕЛЬ! Врагов больше', t: 2.2 }; sfx('boss'); }
+    G.bliz = on;
+  }
+  if (G.md.lava) {
+    G.lavaT -= dt;
+    if (G.lavaT <= 0 && G.t > 8) {
+      G.lavaT = Math.max(3, 7 - G.t / 90);
+      const rr = rand(45, 70);
+      G.lava.push({ x: clamp(p.x + rand(-200, 200), rr, W - rr), y: clamp(p.y + rand(-200, 200), rr, H - rr), r: rr, warn: 1.6, life: 5, tick: 0 });
+    }
+    for (const lv of G.lava) {
+      if (lv.warn > 0) { lv.warn -= dt; continue; }
+      lv.life -= dt; lv.tick -= dt;
+      if (Math.hypot(p.x - lv.x, p.y - lv.y) < lv.r + p.r * 0.5 && p.invuln <= 0 && p.dashT <= 0) hurt(7 * dmgScale(false));
+      if (lv.tick <= 0) {
+        lv.tick = 0.4;
+        for (const e of G.enemies) if (!e.dead && e.type !== 'boss' && Math.hypot(e.x - lv.x, e.y - lv.y) < lv.r + e.r) hitEnemy(e, 1.2 * p.damage, 0, 0, false);
+      }
+    }
+    G.lava = G.lava.filter(l => l.life > 0);
+  }
   if (G.mid === 'marathon' && G.t >= 600 && !G.titan) {
     G.titan = true; G.nextBoss = 1e9;
     const tb = spawnEnemy('boss');
@@ -1317,7 +1408,7 @@ function update(dt) {
   }
 
   // враги
-  const speedMul = Math.min(TUNE.speedMax, 1 + effT() / TUNE.speedT) * (hasMut('sprint') ? 1.25 : 1);
+  const speedMul = Math.min(TUNE.speedMax, 1 + effT() / TUNE.speedT) * (hasMut('sprint') ? 1.25 : 1) * (G.md.slow || 1);
   for (const e of G.enemies) {
     if (e.dead) continue;
     const dxp = p.x - e.x, dyp = p.y - e.y, d = Math.hypot(dxp, dyp) || 1;
@@ -1542,21 +1633,36 @@ function menuLayout() {
     codex: { x: 112, y: 8, w: 96, h: 30 }
   };
 }
-function listLayout(n, extra = 0) {
+const scrollMap = {};
+function listLayout(n, extra = 0, key) {
+  key = key || G.state;
   const two = H < 720 && W >= 620, per = two ? Math.ceil(n / 2) : n;
   const rw = two ? Math.min((W - 48) / 2, 440) : Math.min(W - 32, 480);
-  const pitch = clamp(Math.floor((H - 158 - extra) / per), 42, 66), rh = pitch - 8;
-  const contentH = 92 + extra + per * pitch + 56, top = Math.max(0, (H - contentH) / 2);
+  const pitch = 56, rh = 48, top = 10, y0 = top + 92 + extra, backY = H - 58;
+  const view = { x: 0, y: y0 - 4, w: W, h: backY - 8 - (y0 - 4) };
+  const maxS = Math.max(0, per * pitch + 4 - view.h);
+  const sc = clamp(scrollMap[key] || 0, 0, maxS);
+  scrollMap[key] = sc;
   const rows = [];
   for (let i = 0; i < n; i++) {
     const col = two ? Math.floor(i / per) : 0, row = two ? i % per : i;
     const x = two ? W / 2 + (col === 0 ? -rw - 8 : 8) : (W - rw) / 2;
-    rows.push({ x, y: top + 92 + extra + row * pitch, w: rw, h: rh });
+    rows.push({ x, y: y0 + row * pitch - sc, w: rw, h: rh });
   }
-  return { top, rows, back: { x: W / 2 - 100, y: top + 92 + extra + per * pitch + 6, w: 200, h: 44 } };
+  return { top, rows, view, maxS, sc, key, back: { x: W / 2 - 100, y: backY, w: 200, h: 44 } };
+}
+function listBegin(s) { ctx.save(); ctx.beginPath(); ctx.rect(0, s.view.y, W, s.view.h); ctx.clip(); }
+function listEnd(s) {
+  ctx.restore();
+  if (s.maxS > 0) {
+    const th = Math.max(28, s.view.h * s.view.h / (s.view.h + s.maxS)), ty = s.view.y + (s.view.h - th) * (s.sc / s.maxS);
+    rrect(W - 7, ty, 3, th, 2, 'rgba(232,236,255,0.4)');
+    if (s.sc < s.maxS - 4) txt('▼', W / 2, s.view.y + s.view.h - 6, 12, 'rgba(232,236,255,0.45)', 'center', 800);
+    if (s.sc > 4) txt('▲', W / 2, s.view.y + 6, 12, 'rgba(232,236,255,0.45)', 'center', 800);
+  }
 }
 const shopLayout = () => {
-  const l = listLayout(shopRows().length, 44), w = Math.min(W - 24, 480), tw = w / TABS.length;
+  const l = listLayout(shopRows().length, 44, 'shop' + shopTab), w = Math.min(W - 24, 480), tw = w / TABS.length;
   l.tabs = TABS.map((_, i) => ({ x: (W - w) / 2 + i * tw + 2, y: l.top + 84, w: tw - 4, h: 34 }));
   return l;
 };
@@ -1595,7 +1701,9 @@ let shopTab = 0;
 function shopRows() {
   if (shopTab <= 2) return SHOP.filter(it => it.tab === shopTab).map(it => ({ k: 'up', it }));
   if (shopTab === 3) return SKINS.map((sk, i) => ({ k: 'skin', sk, i }));
-  return TRAILS.map((sk, i) => ({ k: 'trail', sk, i }));
+  if (shopTab === 4) return TRAILS.map((sk, i) => ({ k: 'trail', sk, i }));
+  if (shopTab === 5) return ARENAS.map((sk, i) => ({ k: 'arena', sk, i }));
+  return BULLETS.map((sk, i) => ({ k: 'bullet', sk, i }));
 }
 function shopAct(row) {
   if (!row) return;
@@ -1605,12 +1713,12 @@ function shopAct(row) {
     M.coins -= cost; M.shop[it.id] = lv + 1; saveMeta(); sfx('buy');
     return;
   }
-  const own = row.k === 'skin' ? M.skins : M.trails;
+  const own = { skin: M.skins, trail: M.trails, arena: M.arenas, bullet: M.bullets }[row.k];
   if (!own[row.i]) {
     if (M.coins < row.sk.cost) { sfx('nope'); return; }
     M.coins -= row.sk.cost; own[row.i] = true; sfx('buy'); unlock('style');
   } else sfx('click');
-  if (row.k === 'skin') M.skin = row.i; else M.trail = row.i;
+  M[row.k] = row.i;
   saveMeta();
 }
 const shopBuy = i => shopAct(shopRows()[i]);
@@ -1632,6 +1740,40 @@ function beginPlayTouch(q, e, u) {
   }
 }
 
+const LIST_STATES = { settings: 1, modes: 1, ach: 1, codex: 1, shop: 1 };
+let drag = null;
+function curList() {
+  switch (G.state) {
+    case 'settings': return listLayout(SET_ROWS.length);
+    case 'modes': return listLayout(MODES.length);
+    case 'ach': return achLayout();
+    case 'codex': return listLayout(EVOS.length);
+    case 'shop': return shopLayout();
+  }
+  return null;
+}
+function startDrag(e, q, s) {
+  if (!inRect(q, s.view)) return;
+  drag = { id: e.pointerId, y: q.y, s0: s.sc, key: s.key, moved: false, q };
+  capture(e);
+}
+function listTap(q) {
+  const s = curList();
+  if (!s || !inRect(q, s.view)) return;
+  const i = s.rows.findIndex(r => inRect(q, r));
+  if (i < 0) return;
+  switch (G.state) {
+    case 'settings': SET_ROWS[i].act(); break;
+    case 'modes': pickMode(i); break;
+    case 'shop': shopAct(shopRows()[i]); break;
+  }
+}
+cv.addEventListener('wheel', e => {
+  if (!LIST_STATES[G.state]) return;
+  e.preventDefault();
+  const s = curList(), r = cv.getBoundingClientRect();
+  scrollMap[s.key] = clamp(s.sc + e.deltaY * (H / (r.height || H)), 0, s.maxS);
+}, { passive: false });
 cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   try { window.focus(); } catch (err) { /* ничего */ }
@@ -1653,22 +1795,22 @@ cv.addEventListener('pointerdown', e => {
     }
     case 'settings': {
       const sl = listLayout(SET_ROWS.length);
-      if (inRect(q, sl.back)) backFromSub();
-      else sl.rows.forEach((r, i) => { if (inRect(q, r)) SET_ROWS[i].act(); });
+      if (inRect(q, sl.back)) backFromSub(); else startDrag(e, q, sl);
       break;
     }
     case 'codex': {
-      if (inRect(q, listLayout(EVOS.length).back)) backFromSub();
+      const sl = listLayout(EVOS.length);
+      if (inRect(q, sl.back)) backFromSub(); else startDrag(e, q, sl);
       break;
     }
     case 'modes': {
       const ml = listLayout(MODES.length);
-      if (inRect(q, ml.back)) { G.state = 'menu'; sfx('click'); }
-      else ml.rows.forEach((r, i) => { if (inRect(q, r)) pickMode(i); });
+      if (inRect(q, ml.back)) { G.state = 'menu'; sfx('click'); } else startDrag(e, q, ml);
       break;
     }
     case 'ach': {
-      if (inRect(q, achLayout().back)) { G.state = 'menu'; sfx('click'); }
+      const al = achLayout();
+      if (inRect(q, al.back)) { G.state = 'menu'; sfx('click'); } else startDrag(e, q, al);
       break;
     }
     case 'shop': {
@@ -1676,9 +1818,9 @@ cv.addEventListener('pointerdown', e => {
       if (inRect(q, sb.back)) { G.state = 'menu'; sfx('click'); }
       else if (inRect(q, sb.refund)) refundShop();
       else {
-        s.tabs.forEach((t, i) => { if (inRect(q, t)) { shopTab = i; sfx('click'); } });
-        const rws = shopRows();
-        s.rows.forEach((r, i) => { if (inRect(q, r)) shopAct(rws[i]); });
+        let hit = false;
+        s.tabs.forEach((t, i) => { if (inRect(q, t)) { shopTab = i; hit = true; sfx('click'); } });
+        if (!hit) startDrag(e, q, s);
       }
       break;
     }
@@ -1708,6 +1850,12 @@ cv.addEventListener('pointerdown', e => {
 }, { passive: false });
 
 cv.addEventListener('pointermove', e => {
+  if (drag && e.pointerId === drag.id) {
+    const dy = toLogical(e).y - drag.y;
+    if (Math.abs(dy) > 10) drag.moved = true;
+    if (drag.moved) scrollMap[drag.key] = drag.s0 - dy;
+    return;
+  }
   const j = input.joy;
   if (!j || e.pointerId !== j.id) return;
   const q = toLogical(e);
@@ -1718,6 +1866,11 @@ cv.addEventListener('pointermove', e => {
 });
 
 function release(e) {
+  if (drag && e.pointerId === drag.id) {
+    const d = drag; drag = null;
+    if (!d.moved && e.type === 'pointerup') listTap(d.q);
+    return;
+  }
   if (input.joy && e.pointerId === input.joy.id) input.joy = null;
   if (e.pointerId === input.dashId) input.dashId = null;
 }
@@ -1737,6 +1890,11 @@ window.addEventListener('keydown', e => {
     if (e.code === 'Space' || e.code.indexOf('Arrow') === 0) e.preventDefault();
   }
   initAudio();
+  if (LIST_STATES[G.state] && (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'PageDown' || e.code === 'PageUp')) {
+    const l = curList(), d = (e.code === 'ArrowDown' || e.code === 'PageDown') ? 1 : -1;
+    scrollMap[l.key] = clamp(l.sc + d * (e.code.indexOf('Page') === 0 ? 280 : 56), 0, l.maxS);
+    return;
+  }
   if (e.repeat) return;
   const s = G.state, c = e.code;
   if (s === 'menu') {
@@ -1773,9 +1931,9 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { const act = KEYMAP[e.code]; if (act) input.keys[act] = false; });
 window.addEventListener('blur', () => {
   input.keys = {}; input.joy = null; input.dashId = null;
-  if (G.state === 'play') pauseGame();
+  if (G.state === 'play' && S.auto) pauseGame();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play') pauseGame(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play' && S.auto) pauseGame(); });
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 120));
 if (typeof ResizeObserver !== 'undefined') { try { new ResizeObserver(resize).observe(stage); } catch (e) { /* ничего */ } }
@@ -1857,11 +2015,17 @@ function star(x, y, r, rot, fill, stroke) {
   poly(pts, fill, stroke, 2);
 }
 
+const arenaBg = si => { const a = ARENAS[M.arena]; return a && a.bg ? a.bg : STAGES[si].bg; };
+const arenaGrid = si => {
+  const a = ARENAS[M.arena];
+  if (a && a.rainbow) return 'hsl(' + Math.floor((uiTime * 30) % 360) + ',55%,26%)';
+  return a && a.grid ? a.grid : STAGES[si].grid;
+};
 function drawGrid(si) {
   ctx.beginPath();
   for (let x = 0; x <= W; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
   for (let y = 0; y <= H; y += 40) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
-  ctx.lineWidth = 1; ctx.strokeStyle = STAGES[si].grid; ctx.stroke();
+  ctx.lineWidth = 1; ctx.strokeStyle = arenaGrid(si); ctx.stroke();
 }
 
 function drawEnemy(e) {
@@ -1982,6 +2146,18 @@ function drawWorld() {
     disc(m.x, m.y, 3, blink ? '#ffffff' : '#ff5a1f');
   }
   ctx.globalAlpha = 1;
+  for (const lv of G.lava) {
+    if (lv.warn > 0) {
+      const k = clamp(1 - lv.warn / 1.6, 0, 1);
+      disc(lv.x, lv.y, lv.r, 'rgba(255,90,40,0.08)', '#ff6a2b', 2);
+      disc(lv.x, lv.y, lv.r * k, 'rgba(255,120,40,0.25)');
+    } else {
+      const fade = Math.min(1, lv.life * 1.5), pu = 0.5 + 0.5 * Math.sin(G.t * 6 + lv.x);
+      ctx.globalAlpha = 0.55 * fade; disc(lv.x, lv.y, lv.r, '#ff4d1a', '#ffb347', 3);
+      ctx.globalAlpha = (0.35 + 0.25 * pu) * fade; disc(lv.x, lv.y, lv.r * 0.6, '#ffd166');
+      ctx.globalAlpha = 1;
+    }
+  }
   for (const mt of G.meteors) {
     const k = clamp(1 - mt.t / 1.1, 0, 1);
     disc(mt.x, mt.y, 72, 'rgba(255,60,40,0.10)', '#ff4d2d', 2);
@@ -2025,7 +2201,8 @@ function drawWorld() {
   for (const b of G.bullets) {
     ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.03, b.y - b.vy * 0.03); ctx.lineTo(b.x, b.y);
     ctx.lineCap = 'round';
-    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(125,249,255,0.55)'; ctx.stroke();
+    const bc = BULLETS[M.bullet].c;
+    ctx.lineWidth = 5; ctx.strokeStyle = bc === 'rainbow' ? 'hsla(' + Math.floor((b.x * 0.6 + b.y * 0.4 + G.t * 200) % 360) + ',100%,62%,0.6)' : 'rgba(' + bc + ',0.55)'; ctx.stroke();
     ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
     ctx.lineCap = 'butt';
   }
@@ -2146,6 +2323,8 @@ function drawHud() {
     const left = Math.max(0, 600 - G.t);
     hline(G.titan ? 'ФИНАЛ: победи титана' : 'До титана ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'), '#ffd166');
   }
+  if (G.mid === 'sprint') { const lf = Math.max(0, 300 - G.t); hline('Осталось ' + Math.floor(lf / 60) + ':' + String(Math.floor(lf % 60)).padStart(2, '0'), '#ffe14d'); }
+  if (G.bliz) hline('МЕТЕЛЬ', '#9fe8ff');
   if (G.mid === 'chaos') G.muts.forEach(m => hline(m.name, COL.violet));
 
   // полоска босса
@@ -2198,6 +2377,8 @@ function skinColor(fallback) {
   const sk = SKINS[M.skin];
   if (!sk || !sk.c) return fallback;
   if (sk.c === 'rainbow') return 'hsl(' + Math.floor((uiTime * 140) % 360) + ',100%,65%)';
+  if (sk.c === 'pulse') return 'hsl(190,100%,' + Math.floor(60 + 30 * Math.sin(uiTime * 6)) + '%)';
+  if (sk.c === 'sunset') return 'hsl(' + Math.floor((350 + 50 * (0.5 + 0.5 * Math.sin(uiTime * 2))) % 360) + ',100%,62%)';
   return sk.c;
 }
 function drawHeroPreview(h, x, y) {
@@ -2274,6 +2455,7 @@ function drawShop() {
     rrect(t.x, t.y, t.w, t.h, 10, on ? 'rgba(125,249,255,0.22)' : COL.panel, on ? COL.cyan : '#2c3055', 2);
     txt(TABS[i], t.x + t.w / 2, t.y + t.h / 2 + 1, fitSize(TABS[i], t.w - 8, 13, 700), on ? '#fff' : COL.dim, 'center', 700);
   });
+  listBegin(s);
   rows.forEach((row, i) => {
     const r = s.rows[i];
     if (row.k === 'up') {
@@ -2286,13 +2468,20 @@ function drawShop() {
       if (maxed) txt('МАКС', r.x + r.w - 16, r.y + r.h * 0.71, 14, COL.green, 'right');
       else coinLabel(cost, r.x + r.w - 16, r.y + r.h * 0.71, 15, 'right', can ? COL.gold : '#7a6a4a');
     } else {
-      const own = row.k === 'skin' ? M.skins[row.i] : M.trails[row.i], eq = (row.k === 'skin' ? M.skin : M.trail) === row.i;
+      const own = { skin: M.skins, trail: M.trails, arena: M.arenas, bullet: M.bullets }[row.k][row.i], eq = M[row.k] === row.i;
       const can = !own && M.coins >= row.sk.cost;
       rrect(r.x, r.y, r.w, r.h, 12, COL.panel, eq ? COL.green : can ? COL.gold : '#2c3055', 2);
       let tx = r.x + 16;
       if (row.k === 'skin') {
-        const c0 = row.sk.c === 'rainbow' ? 'hsl(' + Math.floor((uiTime * 140) % 360) + ',100%,65%)' : (row.sk.c || HEROES[M.hero].color);
+        const sv = M.skin; M.skin = row.i; const c0 = skinColor(HEROES[M.hero].color); M.skin = sv;
         disc(r.x + 28, r.y + r.h / 2, 11, c0, '#ffffff', 2); tx = r.x + 52;
+      } else if (row.k === 'arena') {
+        const ab = row.sk.bg || STAGES[0].bg, ag = row.sk.rainbow ? 'hsl(' + Math.floor((uiTime * 30) % 360) + ',55%,40%)' : (row.sk.grid || STAGES[0].grid);
+        rrect(r.x + 16, r.y + r.h / 2 - 11, 24, 22, 5, ab, ag, 2); tx = r.x + 52;
+      } else if (row.k === 'bullet') {
+        const bcc = row.sk.c === 'rainbow' ? 'hsl(' + Math.floor((uiTime * 140) % 360) + ',100%,62%)' : 'rgb(' + row.sk.c + ')';
+        ctx.beginPath(); ctx.moveTo(r.x + 16, r.y + r.h / 2 + 6); ctx.lineTo(r.x + 40, r.y + r.h / 2 - 6);
+        ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.strokeStyle = bcc; ctx.stroke(); ctx.lineCap = 'butt'; tx = r.x + 52;
       }
       txt(row.sk.name, tx, r.y + r.h * 0.345, 18, '#fff', 'left');
       txt(row.sk.desc, tx, r.y + r.h * 0.71, fitSize(row.sk.desc, r.w - 150, 13, 600), COL.dim, 'left', 600);
@@ -2301,6 +2490,7 @@ function drawShop() {
       else coinLabel(row.sk.cost, r.x + r.w - 16, r.y + r.h * 0.5, 15, 'right', can ? COL.gold : '#7a6a4a');
     }
   });
+  listEnd(s);
   const sb = shopBtns();
   button(sb.back, 'Назад', COL.cyan, true);
   button(sb.refund, uiTime - armRefund < 3 ? 'Точно? Вернуть всё' : 'Сбросить улучшения', uiTime - armRefund < 3 ? COL.pink : 'rgba(232,236,255,0.14)', true, uiTime - armRefund < 3 ? '#06131a' : COL.ink);
@@ -2311,6 +2501,7 @@ function drawAch() {
   txt('ДОСТИЖЕНИЯ', W / 2, top + 40, 32, COL.gold);
   const stt = M.stats, sub = nA + ' из ' + ACH.length + '  ·  забегов ' + stt.runs + '  ·  убито ' + stt.kills + '  ·  боссов ' + stt.bosses;
   txt(sub, W / 2, top + 72, fitSize(sub, W - 32, 15, 600), COL.dim, 'center', 600);
+  listBegin(s);
   ACH.forEach((a, i) => {
     const r = s.rows[i], done = !!M.ach[a.id];
     rrect(r.x, r.y, r.w, r.h, 12, COL.panel, done ? COL.gold : '#2c3055', 2);
@@ -2319,6 +2510,7 @@ function drawAch() {
     if (done) txt('ГОТОВО', r.x + r.w - 16, r.y + r.h * 0.5, 14, COL.green, 'right');
     else coinLabel('+' + a.c, r.x + r.w - 16, r.y + r.h * 0.5, 15, 'right', COL.gold);
   });
+  listEnd(s);
   button(s.back, 'Назад', COL.cyan, true);
 }
 
@@ -2356,6 +2548,7 @@ function drawPause() {
 function drawSettings() {
   const s = listLayout(SET_ROWS.length), top = s.top;
   txt('НАСТРОЙКИ', W / 2, top + 40, 32, COL.cyan);
+  listBegin(s);
   SET_ROWS.forEach((it, i) => {
     const r = s.rows[i], v = it.val();
     rrect(r.x, r.y, r.w, r.h, 12, COL.panel, it.warn && v === 'ещё раз!' ? COL.pink : '#2c3055', 2);
@@ -2363,6 +2556,7 @@ function drawSettings() {
     txt(it.desc, r.x + 16, r.y + r.h * 0.71, fitSize(it.desc, r.w - 150, 12, 600), COL.dim, 'left', 600);
     txt(v, r.x + r.w - 16, r.y + r.h * 0.5, 15, v === 'выкл' ? COL.dim : it.cmd ? (it.warn ? COL.pink : COL.gold) : COL.green, 'right');
   });
+  listEnd(s);
   button(s.back, 'Назад', COL.cyan, true);
 }
 
@@ -2370,6 +2564,7 @@ function drawModes() {
   const s = listLayout(MODES.length), top = s.top;
   txt('РЕЖИМЫ', W / 2, top + 40, 34, COL.cyan);
   coinLabel(M.coins, W / 2, top + 72, 18, 'center');
+  listBegin(s);
   MODES.forEach((md, i) => {
     const r = s.rows[i], own = M.modes[i], sel = M.mode === i, can = !own && M.coins >= md.cost;
     rrect(r.x, r.y, r.w, r.h, 12, COL.panel, sel ? md.c : can ? COL.green : '#2c3055', sel ? 3 : 2);
@@ -2379,6 +2574,7 @@ function drawModes() {
     else if (sel) txt('ВЫБРАН', r.x + r.w - 16, r.y + r.h * 0.5, 14, md.c, 'right');
     else { const mb = M.mbest[bestKey(md.id)]; txt(mb && mb.score ? 'рекорд ' + mb.score : 'играть', r.x + r.w - 16, r.y + r.h * 0.5, 13, COL.dim, 'right', 600); }
   });
+  listEnd(s);
   button(s.back, 'Назад', COL.cyan, true);
 }
 
@@ -2387,6 +2583,7 @@ function drawCodex() {
   txt('ЭВОЛЮЦИИ', W / 2, top + 40, 32, '#ff5ad1');
   const sub = nE + ' из ' + EVOS.length + ' открыто';
   txt(sub, W / 2, top + 72, 15, COL.dim, 'center', 600);
+  listBegin(s);
   EVOS.forEach((ev, i) => {
     const r = s.rows[i], done = !!M.evos[ev.id];
     rrect(r.x, r.y, r.w, r.h, 12, COL.panel, done ? '#ff5ad1' : '#2c3055', 2);
@@ -2395,6 +2592,7 @@ function drawCodex() {
     txt(rec, r.x + 16, r.y + r.h * 0.71, fitSize(rec, r.w - 70, 13, 600), COL.dim, 'left', 600);
     if (done) txt('★', r.x + r.w - 18, r.y + r.h * 0.5, 20, COL.gold, 'right');
   });
+  listEnd(s);
   button(s.back, 'Назад', COL.cyan, true);
 }
 
@@ -2461,7 +2659,7 @@ function draw() {
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   ctx.globalAlpha = 1;
   const si = (G.state === 'menu' || G.state === 'shop' || G.state === 'ach' || G.state === 'settings' || G.state === 'codex' || G.state === 'modes') ? 0 : Math.min(STAGES.length - 1, Math.floor(G.t / 120));
-  ctx.fillStyle = STAGES[si].bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = arenaBg(si); ctx.fillRect(0, 0, W, H);
   drawGrid(si);
   if (G.state === 'menu') { drawMenu(); drawToasts(H - 60); return; }
   if (G.state === 'shop') { drawShop(); drawToasts(H - 60); return; }
@@ -2474,10 +2672,19 @@ function draw() {
   if (G.state === 'play' && G.shake > 0 && S.shake) ctx.translate(rand(-1, 1) * G.shake, rand(-1, 1) * G.shake);
   drawWorld();
   ctx.restore();
-  if (G.state !== 'dead' && hasMut('dark')) {
+  if (G.state !== 'dead' && (hasMut('dark') || G.mid === 'night')) {
     const gr = ctx.createRadialGradient(G.p.x, G.p.y, 130, G.p.x, G.p.y, 300);
     gr.addColorStop(0, 'rgba(2,2,10,0)'); gr.addColorStop(1, 'rgba(2,2,10,0.94)');
     ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  }
+  if (G.bliz && G.state !== 'dead') {
+    ctx.globalAlpha = 0.16; ctx.fillStyle = '#bfe9ff'; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 0.85; ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 70; i++) {
+      const sx = (i * 97 + G.t * (60 + (i % 5) * 18)) % (W + 40) - 20, sy = (i * 53 + G.t * (110 + (i % 7) * 20)) % (H + 20);
+      ctx.fillRect(W - sx, sy, 2, 2);
+    }
+    ctx.globalAlpha = 1;
   }
   if (G.flash > 0) { ctx.globalAlpha = clamp(G.flash / 0.3, 0, 1) * 0.55; ctx.fillStyle = '#ffd9a0'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   drawHud();
@@ -2525,7 +2732,7 @@ resize();
 G = newGame();
 window.__neonSurvivors = {
   get G() { return G; }, get M() { return M; }, input, frame, resize,
-  layoutUI, menuLayout, shopLayout, achLayout, cardRects, startGame, spawnEnemy, castLightning, UPGRADES, HEROES, hurt, settleRun, SHOP, SKINS, TRAILS, shopRows, shopAct, revive, setTab: t => { shopTab = t; },
+  layoutUI, menuLayout, shopLayout, achLayout, cardRects, startGame, spawnEnemy, castLightning, UPGRADES, HEROES, hurt, settleRun, SHOP, SKINS, TRAILS, shopRows, shopAct, revive, setTab: t => { shopTab = t; }, ARENAS, BULLETS, scrollMap, curList, listTap,
   size: () => ({ W, H }), TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta, MODES, MUTS, pickMode, addMut, win, S, reroll, skipLevel, pauseLayout, levelBtns, listLayout, SET_ROWS
 };
 requestAnimationFrame(frame);
