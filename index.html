@@ -56,7 +56,8 @@ canvas { display: block; touch-action: none; }
 /* ───────────── настройки ───────────── */
 const BASE = 540;            // короткая сторона арены в игровых пикселях
 const MAX_ASPECT = 2.4;      // максимально вытянутая арена
-const JOY_R = 64, JOY_DEAD = 6;
+let JOY_R = 64;
+const JOY_DEAD = 6;
 const COL = {
   cyan: '#7df9ff', green: '#5cff9d', pink: '#ff4d6d', gold: '#ffd166', ink: '#e8ecff',
   dim: '#8f95b8', panel: '#12122a', orange: '#ff9f45', violet: '#c58bff', blue: '#4dc3ff', magenta: '#f06bff'
@@ -95,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v4.0';
+const VERSION_LABEL = 'v5.0';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -214,7 +215,7 @@ const EVOS = [
 function evoCards(p) {
   return EVOS.filter(ev => !p.evo[ev.id] && p.w[ev.w] >= ev.wmax && (p.pick[ev.need] || 0) > 0).map(ev => ({
     kind: 'evo', title: ev.title, desc: () => ev.desc, lvl: () => '+ ' + ev.need,
-    apply: q => { q.evo[ev.id] = true; G.banner = { text: 'ЭВОЛЮЦИЯ: ' + ev.title, t: 2.4 }; unlock('evolved'); },
+    apply: q => { q.evo[ev.id] = true; M.evos[ev.id] = 1; saveMeta(); G.banner = { text: 'ЭВОЛЮЦИЯ: ' + ev.title, t: 2.4 }; unlock('evolved'); },
     ok: () => true
   }));
 }
@@ -266,13 +267,22 @@ let M = (() => {
     heroes: HEROES.map((_, i) => i === 0 || !!(m.heroes && m.heroes[i])),
     shop: sh,
     diff: m.diff === undefined ? 1 : clamp(m.diff | 0, 0, 2),
-    ach: Object.assign({}, m.ach || {})
+    ach: Object.assign({}, m.ach || {}),
+    evos: Object.assign({}, m.evos || {}),
+    stats: Object.assign({ runs: 0, kills: 0, time: 0, bosses: 0, lvl: 0 }, m.stats || {})
   };
 })();
 function saveMeta() { store.set('ns_meta', JSON.stringify(M)); }
 if (!M.heroes[M.hero]) M.hero = 0;
 let soundOn = store.get('ns_sound', '1') !== '0';
 let showNums = store.get('ns_nums', '1') !== '0';
+const S = Object.assign({ vib: 1, shake: 1, lefty: 0, joy: 1, fps: 0, vol: 2 }, (() => {
+  try { return JSON.parse(store.get('ns_settings', '{}')) || {}; } catch (e) { return {}; }
+})());
+function saveS() { store.set('ns_settings', JSON.stringify(S)); }
+function applySettings() { JOY_R = [52, 64, 84][clamp(S.joy | 0, 0, 2)]; }
+applySettings();
+let fpsAvg = 60;
 const isTouch = ('ontouchstart' in window) || ((navigator.maxTouchPoints || 0) > 0);
 
 /* ───────────── звук и вибрация ───────────── */
@@ -291,7 +301,7 @@ function tone(freq, dur, type, vol, slide) {
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
-    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(vol * [0.35, 0.7, 1][clamp(S.vol | 0, 0, 2)], t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(actx.destination);
     o.start(t); o.stop(t + dur + 0.02);
@@ -321,7 +331,7 @@ function sfx(name) {
     case 'level': [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.14, 'triangle', 0.05, 0), i * 70)); break;
   }
 }
-function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* ничего */ } }
+function buzz(pattern) { try { if (S.vib && navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* ничего */ } }
 function toggleSound() {
   soundOn = !soundOn;
   store.set('ns_sound', soundOn ? '1' : '0');
@@ -381,7 +391,7 @@ function newGame() {
     t: 0, kills: 0, level: 1, xp: 0, xpNeed: 6, pendingLv: 0,
     spawnT: 1, nextBoss: 45, bossCount: 0, bossKills: 0, stage: 0, shake: 0, flash: 0,
     banner: { text: '', t: 0 }, choices: [], score: 0, newBest: false, lockT: 0,
-    coinsEarned: 0, settled: false, chestsOpened: 0, bonusCoins: 0, nextEvent: 40, lastChest: 0
+    coinsEarned: 0, settled: false, chestsOpened: 0, bonusCoins: 0, nextEvent: 40, lastChest: 0, rerolls: 2, back: null
   };
 }
 
@@ -395,7 +405,10 @@ function startGame() {
 }
 function toMenu() { G = newGame(); input.joy = null; input.dashId = null; }
 function pauseGame() { G.state = 'pause'; G.lockT = 0.25; input.joy = null; input.dashId = null; }
-function resumeGame() { G.state = 'play'; }
+function resumeGame() {
+  G.state = 'play';
+  if (G.t - (G.lastResume === undefined ? -99 : G.lastResume) > 15) { G.p.invuln = Math.max(G.p.invuln, 1.0); G.lastResume = G.t; }
+}
 
 function burst(x, y, color, n, speed, life) {
   for (let i = 0; i < n; i++) {
@@ -409,7 +422,7 @@ function floatText(x, y, s, color, size) {
   if (G.floats.length > 40) G.floats.shift();
 }
 
-function openLevelUp() {
+function buildChoices() {
   const avail = UPGRADES.filter(u => u.ok(G.p));
   for (let i = avail.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -424,11 +437,28 @@ function openLevelUp() {
   const evs = evoCards(G.p);
   if (evs.length) { if (picks.length) picks[Math.floor(Math.random() * picks.length)] = evs[0]; else picks.push(evs[0]); }
   if (!picks.length) picks.push(FALLBACK);
-  G.choices = picks;
+  return picks;
+}
+function openLevelUp() {
+  G.choices = buildChoices();
   G.state = 'levelup';
   G.lockT = 0.5;
   input.joy = null; input.dashQ = false; input.dashId = null;
   sfx('level');
+}
+function reroll() {
+  if (G.rerolls <= 0) { sfx('nope'); return; }
+  G.rerolls--;
+  G.choices = buildChoices();
+  G.lockT = 0.15;
+  sfx('click');
+}
+function skipLevel() {
+  const p = G.p;
+  p.hp = Math.min(p.maxHp, p.hp + 30);
+  floatText(p.x, p.y - 22, '+30 HP', '#ff6b9d', 14);
+  G.state = 'play';
+  sfx('click');
 }
 function choose(i) {
   if (!G.choices[i]) return;
@@ -463,6 +493,7 @@ function settleRun() {
   G.score = G.kills * 10 + Math.floor(G.t) * 5 + G.bossKills * 100;
   if (G.score > M.best) { M.best = G.score; G.newBest = true; }
   if (G.t > M.bestTime) M.bestTime = G.t;
+  const st = M.stats; st.runs++; st.kills += G.kills; st.time += G.t; st.bosses += G.bossKills; st.lvl = Math.max(st.lvl, G.level);
   saveMeta();
   return c;
 }
@@ -567,6 +598,7 @@ function killEnemy(e) {
   G.gems.push({ x: e.x, y: e.y, v: e.xp, kind: 'xp', pull: false, gone: false });
   if (e.type === 'boss') {
     G.bossKills++;
+    G.rerolls++;
     unlock('boss');
     G.gems.push({ x: e.x + 24, y: e.y, v: 20, kind: 'heal', pull: false, gone: false });
     G.gems.push({ x: e.x - 24, y: e.y, v: 0, kind: 'magnet', pull: false, gone: false });
@@ -918,6 +950,91 @@ function updateWeapons(dt) {
   G.rings = G.rings.filter(r => r.r < r.max);
 }
 
+/* ───────────── настройки, справочник, пауза ───────────── */
+const WNAMES = { orbit: 'Клинки', lightning: 'Молния', nova: 'Волна', shield: 'Щит', drone: 'Дрон',
+                 boomerang: 'Бумеранг', fire: 'Огонь', mine: 'Мины', laser: 'Лазер', hole: 'Дыра' };
+let armReset = -99, armRefund = -99;
+function toast(msg) { if (G && G.toasts) G.toasts.push({ s: msg, t: 2.6 }); }
+function backFromSub() {
+  const b = G.back || 'menu';
+  G.back = null; G.state = b;
+  if (b === 'pause') G.lockT = 0.2;
+  sfx('click');
+}
+function saveCode() {
+  return btoa(unescape(encodeURIComponent(JSON.stringify({ M, S }))));
+}
+function copySave() {
+  const code = saveCode();
+  const fallback = () => { try { prompt('Скопируй код сохранения', code); } catch (e) { /* ничего */ } };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(() => toast('Код сохранения скопирован'), fallback);
+    } else fallback();
+  } catch (e) { fallback(); }
+}
+function loadSave() {
+  let code = null;
+  try { code = prompt('Вставь код сохранения'); } catch (e) { /* ничего */ }
+  if (!code) return;
+  try {
+    const o = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+    if (!o || typeof o.M !== 'object') throw new Error('bad');
+    store.set('ns_meta', JSON.stringify(o.M));
+    if (o.S) store.set('ns_settings', JSON.stringify(o.S));
+    location.reload();
+  } catch (e) { toast('Неверный код сохранения'); sfx('nope'); }
+}
+function resetAll() {
+  if (uiTime - armReset < 3) {
+    try { ['ns_meta', 'ns_best', 'ns_settings', 'ns_sound', 'ns_nums'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* ничего */ }
+    location.reload();
+  } else { armReset = uiTime; sfx('click'); toast('Нажми ещё раз, чтобы стереть всё'); }
+}
+function refundShop() {
+  if (uiTime - armRefund < 3) {
+    let back = 0;
+    for (const it of SHOP) for (let i = 0; i < M.shop[it.id]; i++) back += shopCost(i);
+    armRefund = -99;
+    if (!back) { sfx('nope'); return; }
+    for (const it of SHOP) M.shop[it.id] = 0;
+    M.coins += back; saveMeta(); sfx('buy'); toast('Возвращено ' + back + ' искр');
+  } else { armRefund = uiTime; sfx('click'); }
+}
+const onOff = v => (v ? 'вкл' : 'выкл');
+const SET_ROWS = [
+  { name: 'Звук', desc: 'Все звуки игры', val: () => onOff(soundOn), act: () => toggleSound() },
+  { name: 'Громкость', desc: 'Уровень звука', val: () => ['тихо', 'средне', 'громко'][S.vol], act: () => { S.vol = (S.vol + 1) % 3; saveS(); sfx('click'); } },
+  { name: 'Вибрация', desc: 'Отклик при уроне и событиях', val: () => onOff(S.vib), act: () => { S.vib = S.vib ? 0 : 1; saveS(); sfx('click'); } },
+  { name: 'Цифры урона', desc: 'Числа над врагами', val: () => onOff(showNums), act: () => { showNums = !showNums; store.set('ns_nums', showNums ? '1' : '0'); sfx('click'); } },
+  { name: 'Тряска экрана', desc: 'Отключи, если укачивает', val: () => onOff(S.shake), act: () => { S.shake = S.shake ? 0 : 1; saveS(); sfx('click'); } },
+  { name: 'Режим левши', desc: 'Кнопка рывка слева', val: () => onOff(S.lefty), act: () => { S.lefty = S.lefty ? 0 : 1; saveS(); sfx('click'); } },
+  { name: 'Размер джойстика', desc: 'Дальность хода пальца', val: () => ['малый', 'средний', 'большой'][S.joy], act: () => { S.joy = (S.joy + 1) % 3; applySettings(); saveS(); sfx('click'); } },
+  { name: 'Счётчик FPS', desc: 'Показывать кадры в секунду', val: () => onOff(S.fps), act: () => { S.fps = S.fps ? 0 : 1; saveS(); sfx('click'); } },
+  { name: 'Копировать сохранение', desc: 'Код для переноса на другое устройство', val: () => 'код', cmd: true, act: () => copySave() },
+  { name: 'Загрузить сохранение', desc: 'Вставить код с другого устройства', val: () => 'ввод', cmd: true, act: () => loadSave() },
+  { name: 'Сбросить прогресс', desc: 'Стирает искры, героев и награды', val: () => (uiTime - armReset < 3 ? 'ещё раз!' : 'стереть'), cmd: true, warn: true, act: () => resetAll() }
+];
+const shopBtns = () => {
+  const s = shopLayout();
+  return { back: Object.assign({}, s.back, { x: W / 2 - 210 }), refund: Object.assign({}, s.back, { x: W / 2 + 10 }) };
+};
+function pauseLayout() {
+  const top = Math.max(8, (H - 440) / 2), w = Math.min(W - 32, 420), x = (W - w) / 2;
+  return {
+    top, panel: { x, y: top + 56, w, h: 190 },
+    resume: { x: W / 2 - 130, y: top + 260, w: 260, h: 44 },
+    pset: { x: W / 2 - 130, y: top + 310, w: 260, h: 44 },
+    quit: { x: W / 2 - 130, y: top + 360, w: 260, h: 44 }
+  };
+}
+function levelBtns() {
+  const r = cardRects(), last = r[r.length - 1];
+  const x0 = Math.min(...r.map(q => q.x)), x1 = Math.max(...r.map(q => q.x + q.w));
+  const y = last.y + last.h + 16, w = (x1 - x0 - 12) / 2;
+  return { reroll: { x: x0, y, w, h: 44 }, skip: { x: x0 + w + 12, y, w, h: 44 } };
+}
+
 /* ───────────── события ───────────── */
 function runEvent() {
   const opts = ['bats', 'goblin'];
@@ -1023,9 +1140,10 @@ function update(dt) {
     for (let i = 0; i < n; i++) spawnEnemy();
     G.spawnT = Math.max(TUNE.spawnMin, 1.1 - G.t * TUNE.spawnRate);
   }
+  if (!G.bossWarned && G.t >= G.nextBoss - 5) { G.bossWarned = true; G.banner = { text: 'Босс через 5 секунд!', t: 2 }; }
   if (G.t >= G.nextBoss) {
     const bs = spawnEnemy('boss');
-    G.nextBoss += TUNE.bossEvery;
+    G.nextBoss += TUNE.bossEvery; G.bossWarned = false;
     G.banner = { text: 'БОСС: ' + BOSS_NAMES[bs.pat], t: 2.2 };
     sfx('boss'); buzz(80);
   }
@@ -1230,7 +1348,7 @@ function layoutUI() {
   return {
     pause: { x: W - 32, y: 66, r: 17, hit: 30 },
     sound: { x: W - 80, y: 66, r: 17, hit: 30 },
-    dash:  { x: W - 74, y: H - 90, r: 44, hit: 58 },
+    dash:  { x: S.lefty ? 74 : W - 74, y: H - 90, r: 44, hit: 58 },
     again: { x: W / 2 - 130, y: H / 2 + 84, w: 260, h: 56 },
     toMenu: { x: W / 2 - 110, y: H / 2 + 152, w: 220, h: 46 },
     quit:  { x: W / 2 - 110, y: H / 2 + 84, w: 220, h: 46 },
@@ -1247,7 +1365,9 @@ function menuLayout() {
     play: { x: cx - 130, y: top + 250, w: 260, h: 52 },
     shop: { x: cx - 130, y: top + 310, w: 126, h: 42 },
     ach:  { x: cx + 4,   y: top + 310, w: 126, h: 42 },
-    diff: { x: cx - 130, y: top + 360, w: 260, h: 38 }
+    diff: { x: cx - 130, y: top + 360, w: 260, h: 38 },
+    codex: { x: cx - 130, y: top + 404, w: 126, h: 38 },
+    settings: { x: cx + 4, y: top + 404, w: 126, h: 38 }
   };
 }
 function listLayout(n) {
@@ -1332,6 +1452,18 @@ cv.addEventListener('pointerdown', e => {
       else if (inRect(q, m.shop)) { G.state = 'shop'; sfx('click'); }
       else if (inRect(q, m.ach)) { G.state = 'ach'; sfx('click'); }
       else if (inRect(q, m.diff)) cycleDiff();
+      else if (inRect(q, m.codex)) { G.back = 'menu'; G.state = 'codex'; sfx('click'); }
+      else if (inRect(q, m.settings)) { G.back = 'menu'; G.state = 'settings'; sfx('click'); }
+      break;
+    }
+    case 'settings': {
+      const sl = listLayout(SET_ROWS.length);
+      if (inRect(q, sl.back)) backFromSub();
+      else sl.rows.forEach((r, i) => { if (inRect(q, r)) SET_ROWS[i].act(); });
+      break;
+    }
+    case 'codex': {
+      if (inRect(q, listLayout(EVOS.length).back)) backFromSub();
       break;
     }
     case 'ach': {
@@ -1339,23 +1471,30 @@ cv.addEventListener('pointerdown', e => {
       break;
     }
     case 'shop': {
-      const s = shopLayout();
-      if (inRect(q, s.back)) { G.state = 'menu'; sfx('click'); }
+      const s = shopLayout(), sb = shopBtns();
+      if (inRect(q, sb.back)) { G.state = 'menu'; sfx('click'); }
+      else if (inRect(q, sb.refund)) refundShop();
       else s.rows.forEach((r, i) => { if (inRect(q, r)) shopBuy(i); });
       break;
     }
     case 'pause':
       if (G.lockT <= 0) {
-        if (inRect(q, u.quit)) quitRun();
-        else if (inRect(q, u.nums)) { showNums = !showNums; store.set('ns_nums', showNums ? '1' : '0'); sfx('click'); }
-        else resumeGame();
+        const pl = pauseLayout();
+        if (inRect(q, pl.quit)) quitRun();
+        else if (inRect(q, pl.pset)) { G.back = 'pause'; G.state = 'settings'; sfx('click'); }
+        else if (inRect(q, pl.resume)) resumeGame();
       }
       break;
     case 'dead':
       if (G.lockT <= 0) { if (inRect(q, u.again)) startGame(); else if (inRect(q, u.toMenu)) { toMenu(); sfx('click'); } }
       break;
     case 'levelup':
-      if (G.lockT <= 0) cardRects().forEach((r, i) => { if (inRect(q, r)) choose(i); });
+      if (G.lockT <= 0) {
+        const lb = levelBtns();
+        if (inRect(q, lb.reroll)) reroll();
+        else if (inRect(q, lb.skip)) skipLevel();
+        else cardRects().forEach((r, i) => { if (inRect(q, r)) choose(i); });
+      }
       break;
     case 'play':
       beginPlayTouch(q, e, u);
@@ -1402,17 +1541,23 @@ window.addEventListener('keydown', e => {
     else if (c === 'KeyM') { G.state = 'shop'; sfx('click'); }
     else if (c === 'KeyT') { G.state = 'ach'; sfx('click'); }
     else if (c === 'KeyH') cycleDiff();
+    else if (c === 'KeyS') { G.back = 'menu'; G.state = 'settings'; sfx('click'); }
+    else if (c === 'KeyC') { G.back = 'menu'; G.state = 'codex'; sfx('click'); }
   } else if (s === 'shop') {
     if (c === 'Escape' || c === 'Backspace' || c === 'KeyM') { G.state = 'menu'; sfx('click'); }
     else if (/^(Digit|Numpad)[1-9]$/.test(c)) shopBuy(Number(c.slice(-1)) - 1);
   } else if (s === 'ach') {
     if (c === 'Escape' || c === 'Backspace' || c === 'KeyT') { G.state = 'menu'; sfx('click'); }
+  } else if (s === 'settings' || s === 'codex') {
+    if (c === 'Escape' || c === 'Backspace' || c === 'KeyS' || c === 'KeyC') backFromSub();
   }
   else if (s === 'dead' && G.lockT <= 0 && (c === 'Enter' || c === 'KeyR')) startGame();
   else if (s === 'dead' && G.lockT <= 0 && c === 'Escape') toMenu();
   else if (s === 'play' && (c === 'KeyP' || c === 'Escape')) pauseGame();
   else if (s === 'pause' && (c === 'KeyP' || c === 'Escape' || c === 'Enter')) resumeGame();
   else if (s === 'levelup' && G.lockT <= 0 && /^(Digit|Numpad)[1-3]$/.test(c)) choose(Number(c.slice(-1)) - 1);
+  else if (s === 'levelup' && G.lockT <= 0 && c === 'KeyR') reroll();
+  else if (s === 'levelup' && G.lockT <= 0 && c === 'KeyX') skipLevel();
 });
 window.addEventListener('keyup', e => { const act = KEYMAP[e.code]; if (act) input.keys[act] = false; });
 window.addEventListener('blur', () => {
@@ -1875,10 +2020,12 @@ function drawMenu() {
   const df = DIFF[M.diff];
   button(m.diff, 'Сложность: ' + df.name, df.bg, true, df.c);
 
+  button(m.codex, 'Эволюции', 'rgba(255,90,209,0.16)', true, '#ff5ad1');
+  button(m.settings, 'Настройки', 'rgba(232,236,255,0.1)', true, COL.ink);
   const lines = isTouch
-    ? ['Зажми и тяни палец, чтобы двигаться', 'Рывок и пауза: кнопки на экране', 'Герой стреляет и бьёт сам']
-    : ['Enter — играть, M — магазин, T — награды, H — сложность', '← → — герой, WASD / стрелки — движение, пробел — рывок', 'P или Esc — пауза'];
-  lines.forEach((ln, i) => txt(ln, cx, top + 426 + i * 24, fitSize(ln, W - 40, 14, 600), COL.ink, 'center', 600));
+    ? ['Зажми и тяни палец, чтобы двигаться', 'Рывок и пауза: кнопки на экране']
+    : ['Enter — играть, M — магазин, T — награды, H — сложность', 'S — настройки, C — эволюции, WASD — движение, пробел — рывок'];
+  lines.forEach((ln, i) => txt(ln, cx, top + 464 + i * 22, fitSize(ln, W - 40, 14, 600), COL.ink, 'center', 600));
   if (M.best) txt('Рекорд ' + M.best + (M.bestTime ? '   ·   лучшее время ' + Math.floor(M.bestTime / 60) + ':' + String(Math.floor(M.bestTime % 60)).padStart(2, '0') : ''), cx, top + 512, 15, COL.gold, 'center', 800);
   txt(VERSION_LABEL, W - 10, H - 12, 12, COL.dim, 'right', 600);
 }
@@ -1898,13 +2045,16 @@ function drawShop() {
     if (maxed) txt('МАКС', r.x + r.w - 16, r.y + r.h * 0.71, 14, COL.green, 'right');
     else coinLabel(cost, r.x + r.w - 16, r.y + r.h * 0.71, 15, 'right', can ? COL.gold : '#7a6a4a');
   });
-  button(s.back, 'Назад', COL.cyan, true);
+  const sb = shopBtns();
+  button(sb.back, 'Назад', COL.cyan, true);
+  button(sb.refund, uiTime - armRefund < 3 ? 'Точно? Вернуть всё' : 'Сбросить улучшения', uiTime - armRefund < 3 ? COL.pink : 'rgba(232,236,255,0.14)', true, uiTime - armRefund < 3 ? '#06131a' : COL.ink);
 }
 
 function drawAch() {
   const s = achLayout(), top = s.top, nA = ACH.filter(a => M.ach[a.id]).length;
   txt('ДОСТИЖЕНИЯ', W / 2, top + 40, 32, COL.gold);
-  txt(nA + ' из ' + ACH.length, W / 2, top + 72, 16, COL.dim, 'center', 600);
+  const stt = M.stats, sub = nA + ' из ' + ACH.length + '  ·  забегов ' + stt.runs + '  ·  убито ' + stt.kills + '  ·  боссов ' + stt.bosses;
+  txt(sub, W / 2, top + 72, fitSize(sub, W - 32, 15, 600), COL.dim, 'center', 600);
   ACH.forEach((a, i) => {
     const r = s.rows[i], done = !!M.ach[a.id];
     rrect(r.x, r.y, r.w, r.h, 12, COL.panel, done ? COL.gold : '#2c3055', 2);
@@ -1916,11 +2066,71 @@ function drawAch() {
   button(s.back, 'Назад', COL.cyan, true);
 }
 
+function drawToasts(y0) {
+  G.toasts.forEach((t, i) => {
+    ctx.globalAlpha = clamp(t.t, 0, 1);
+    txt(t.s, W / 2, y0 + i * 26, fitSize(t.s, W - 40, 18, 800), COL.gold);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function drawPause() {
+  dim();
+  const L = pauseLayout(), p = G.p, pn = L.panel;
+  txt('ПАУЗА', W / 2, L.top + 28, 40, '#fff');
+  rrect(pn.x, pn.y, pn.w, pn.h, 14, COL.panel, '#2c3055', 2);
+  txt('Твоя сборка', pn.x + 14, pn.y + 16, 12, COL.dim, 'left', 800);
+  const owned = WEAPON_ICONS.filter(([id]) => p.w[id] > 0);
+  if (!owned.length) txt('Пока только бластер', pn.x + 14, pn.y + 44, 14, COL.dim, 'left', 600);
+  owned.forEach(([id, color], i) => {
+    const col = i % 2, row = Math.floor(i / 2), x = pn.x + 14 + col * (pn.w / 2), y = pn.y + 40 + row * 22;
+    disc(x + 8, y, 8, '#12122a', color, 2);
+    if (p.evo[id]) disc(x + 8, y, 11, null, COL.gold, 2);
+    txt(WNAMES[id] + ' ' + p.w[id] + (p.evo[id] ? ' ★' : ''), x + 24, y + 1, 13, '#fff', 'left', 600);
+  });
+  const l1 = 'HP ' + Math.ceil(p.hp) + '/' + p.maxHp + '   Урон ×' + (p.damage / 1.5).toFixed(1) + '   Скор. ' + Math.round(p.speed);
+  const l2 = 'Крит ' + Math.round(p.crit * 100) + '%   Опыт ×' + p.xpMul.toFixed(1) + '   Реген ' + p.regen.toFixed(1) + '/с   Обновить ×' + G.rerolls;
+  txt(l1, W / 2, pn.y + pn.h - 38, fitSize(l1, pn.w - 24, 13, 600), COL.ink, 'center', 600);
+  txt(l2, W / 2, pn.y + pn.h - 18, fitSize(l2, pn.w - 24, 13, 600), COL.dim, 'center', 600);
+  button(L.resume, 'Продолжить', COL.green, true);
+  button(L.pset, 'Настройки', 'rgba(125,249,255,0.18)', true, COL.cyan);
+  button(L.quit, 'Выйти в меню', 'rgba(232,236,255,0.14)', true, COL.ink);
+}
+
+function drawSettings() {
+  const s = listLayout(SET_ROWS.length), top = s.top;
+  txt('НАСТРОЙКИ', W / 2, top + 40, 32, COL.cyan);
+  SET_ROWS.forEach((it, i) => {
+    const r = s.rows[i], v = it.val();
+    rrect(r.x, r.y, r.w, r.h, 12, COL.panel, it.warn && v === 'ещё раз!' ? COL.pink : '#2c3055', 2);
+    txt(it.name, r.x + 16, r.y + r.h * 0.345, 17, '#fff', 'left');
+    txt(it.desc, r.x + 16, r.y + r.h * 0.71, fitSize(it.desc, r.w - 150, 12, 600), COL.dim, 'left', 600);
+    txt(v, r.x + r.w - 16, r.y + r.h * 0.5, 15, v === 'выкл' ? COL.dim : it.cmd ? (it.warn ? COL.pink : COL.gold) : COL.green, 'right');
+  });
+  button(s.back, 'Назад', COL.cyan, true);
+}
+
+function drawCodex() {
+  const s = listLayout(EVOS.length), top = s.top, nE = EVOS.filter(e => M.evos[e.id]).length;
+  txt('ЭВОЛЮЦИИ', W / 2, top + 40, 32, '#ff5ad1');
+  const sub = nE + ' из ' + EVOS.length + ' открыто';
+  txt(sub, W / 2, top + 72, 15, COL.dim, 'center', 600);
+  EVOS.forEach((ev, i) => {
+    const r = s.rows[i], done = !!M.evos[ev.id];
+    rrect(r.x, r.y, r.w, r.h, 12, COL.panel, done ? '#ff5ad1' : '#2c3055', 2);
+    txt(ev.title, r.x + 16, r.y + r.h * 0.345, 17, done ? '#fff' : COL.ink, 'left');
+    const rec = WNAMES[ev.w] + ' ' + ev.wmax + ' ур. + ' + ev.need;
+    txt(rec, r.x + 16, r.y + r.h * 0.71, fitSize(rec, r.w - 70, 13, 600), COL.dim, 'left', 600);
+    if (done) txt('★', r.x + r.w - 18, r.y + r.h * 0.5, 20, COL.gold, 'right');
+  });
+  button(s.back, 'Назад', COL.cyan, true);
+}
+
 function drawLevelUp() {
   dim();
   const rects = cardRects();
   txt('УРОВЕНЬ ' + G.level + '!', W / 2, Math.max(60, rects[0].y - 78), 40, COL.green);
-  txt(isTouch ? 'Выбери улучшение касанием' : 'Выбери улучшение: клик или клавиши 1 / 2 / 3', W / 2, Math.max(100, rects[0].y - 38), 15, COL.dim, 'center', 600);
+  txt(isTouch ? 'Выбери улучшение касанием' : 'Выбери: 1 / 2 / 3  ·  R — обновить  ·  X — пропустить', W / 2, Math.max(100, rects[0].y - 38), 15, COL.dim, 'center', 600);
   G.choices.forEach((c, i) => {
     const r = rects[i], ks = KIND_STYLE[c.kind], desc = c.desc(G.p), lvl = c.lvl(G.p);
     rrect(r.x, r.y, r.w, r.h, 14, COL.panel, ks.c, 2.5);
@@ -1944,18 +2154,28 @@ function drawLevelUp() {
       wrapLines(desc, mw).slice(0, 3).forEach((ln, k) => txt(ln, cx, r.y + (lvl ? 158 : 146) + k * 20, 14, COL.dim, 'center', 600));
     }
   });
+  const lb = levelBtns();
+  button(lb.reroll, 'Обновить (' + G.rerolls + ')', 'rgba(125,249,255,0.18)', G.rerolls > 0, COL.cyan);
+  button(lb.skip, 'Пропустить +30 HP', 'rgba(232,236,255,0.12)', true, COL.ink);
 }
 
 function drawDead() {
   dim();
   const m = Math.floor(G.t / 60), s = Math.floor(G.t % 60), cy = H / 2;
   txt('ТЫ ПОГИБ', W / 2, cy - 160, fitSize('ТЫ ПОГИБ', W - 48, 52, 800), COL.pink);
-  const stats = 'Время ' + m + ':' + String(s).padStart(2, '0') + '  ·  убито ' + G.kills + '  ·  ур. ' + G.level;
+  const stats = 'Время ' + m + ':' + String(s).padStart(2, '0') + '  ·  убито ' + G.kills + '  ·  ур. ' + G.level + '  ·  боссов ' + G.bossKills;
   txt(stats, W / 2, cy - 108, fitSize(stats, W - 32, 18, 600), COL.ink, 'center', 600);
   txt('Счёт ' + G.score, W / 2, cy - 62, 34, COL.gold);
   if (G.newBest) txt('НОВЫЙ РЕКОРД!', W / 2, cy - 22, 22, COL.green);
   else txt('Рекорд ' + M.best, W / 2, cy - 22, 18, COL.dim, 'center', 600);
   coinLabel('+' + G.coinsEarned + ' искр', W / 2, cy + 28, 20, 'center');
+  const ow = WEAPON_ICONS.filter(([id]) => G.p.w[id] > 0);
+  ow.forEach(([id, color], i) => {
+    const x = W / 2 + (i - (ow.length - 1) / 2) * 30, y = cy + 62;
+    disc(x, y, 12, '#12122a', color, 2);
+    if (G.p.evo[id]) disc(x, y, 15, null, COL.gold, 2.5);
+    txt(String(G.p.w[id]), x, y + 1, 13, color);
+  });
   const u = layoutUI();
   ctx.globalAlpha = G.lockT > 0 ? 0.4 : 1;
   button(u.again, 'Играть ещё раз', COL.cyan, true);
@@ -1967,19 +2187,27 @@ function drawDead() {
 function draw() {
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   ctx.globalAlpha = 1;
-  const si = (G.state === 'menu' || G.state === 'shop' || G.state === 'ach') ? 0 : Math.min(STAGES.length - 1, Math.floor(G.t / 120));
+  const si = (G.state === 'menu' || G.state === 'shop' || G.state === 'ach' || G.state === 'settings' || G.state === 'codex') ? 0 : Math.min(STAGES.length - 1, Math.floor(G.t / 120));
   ctx.fillStyle = STAGES[si].bg; ctx.fillRect(0, 0, W, H);
   drawGrid(si);
-  if (G.state === 'menu') { drawMenu(); return; }
-  if (G.state === 'shop') { drawShop(); return; }
+  if (G.state === 'menu') { drawMenu(); drawToasts(H - 60); return; }
+  if (G.state === 'shop') { drawShop(); drawToasts(H - 60); return; }
   if (G.state === 'ach') { drawAch(); return; }
+  if (G.state === 'settings') { drawSettings(); drawToasts(H - 60); return; }
+  if (G.state === 'codex') { drawCodex(); return; }
 
   ctx.save();
-  if (G.state === 'play' && G.shake > 0) ctx.translate(rand(-1, 1) * G.shake, rand(-1, 1) * G.shake);
+  if (G.state === 'play' && G.shake > 0 && S.shake) ctx.translate(rand(-1, 1) * G.shake, rand(-1, 1) * G.shake);
   drawWorld();
   ctx.restore();
   if (G.flash > 0) { ctx.globalAlpha = clamp(G.flash / 0.3, 0, 1) * 0.55; ctx.fillStyle = '#ffd9a0'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   drawHud();
+  if (G.state === 'play' && G.p.hp < G.p.maxHp * 0.3) {
+    const a = 0.2 + 0.12 * Math.sin(uiTime * 6);
+    const gr = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72);
+    gr.addColorStop(0, 'rgba(255,0,60,0)'); gr.addColorStop(1, 'rgba(255,0,60,' + a.toFixed(3) + ')');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  }
   if (G.state === 'play') drawControls();
 
   if (G.banner.t > 0 && G.state !== 'dead') {
@@ -1988,33 +2216,28 @@ function draw() {
     ctx.globalAlpha = 1;
   }
   if (G.state === 'pause') {
-    dim();
-    txt('ПАУЗА', W / 2, H / 2 - 20, 48, '#fff');
-    const msg = isTouch ? 'Коснись экрана, чтобы продолжить' : 'Нажми P, Esc или кликни, чтобы продолжить';
-    txt(msg, W / 2, H / 2 + 30, fitSize(msg, W - 40, 16, 600), COL.dim, 'center', 600);
-    button(layoutUI().quit, 'Выйти в меню', 'rgba(232,236,255,0.14)', true, COL.ink);
-    button(layoutUI().nums, 'Цифры урона: ' + (showNums ? 'вкл' : 'выкл'), 'rgba(232,236,255,0.08)', true, COL.dim);
+    drawPause();
   } else if (G.state === 'levelup') {
     drawLevelUp();
   } else if (G.state === 'dead') {
     drawDead();
   }
-  G.toasts.forEach((t, i) => {
-    ctx.globalAlpha = clamp(t.t, 0, 1);
-    txt(t.s, W / 2, 172 + i * 26, fitSize(t.s, W - 40, 18, 800), COL.gold);
-  });
-  ctx.globalAlpha = 1;
+  drawToasts(172);
+  if (S.fps) txt(Math.round(fpsAvg) + ' fps', 8, H - 10, 11, COL.dim, 'left', 600);
 }
 
 /* ───────────── главный цикл ───────────── */
 let last = performance.now();
 function frame(now) {
-  const dt = clamp((now - last) / 1000, 0, 0.05);
+  const raw = (now - last) / 1000;
+  if (raw > 0) fpsAvg = fpsAvg * 0.92 + Math.min(240, 1 / raw) * 0.08;
+  const dt = clamp(raw, 0, 0.05);
   last = now;
   uiTime += dt;
   G.lockT = Math.max(0, G.lockT - dt);
   if (G.state === 'play') update(dt);
   else if (G.state === 'dead') ageParticles(dt);
+  if (G.state !== 'play' && G.state !== 'dead') { for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0); }
   draw();
   requestAnimationFrame(frame);
 }
@@ -2024,7 +2247,7 @@ G = newGame();
 window.__neonSurvivors = {
   get G() { return G; }, get M() { return M; }, input, frame, resize,
   layoutUI, menuLayout, shopLayout, achLayout, cardRects, startGame, spawnEnemy, castLightning, UPGRADES, HEROES, SHOP,
-  size: () => ({ W, H }), TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta
+  size: () => ({ W, H }), TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta, S, reroll, skipLevel, pauseLayout, levelBtns, listLayout, SET_ROWS
 };
 requestAnimationFrame(frame);
 })();
