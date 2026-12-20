@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v6.0';
+const VERSION_LABEL = 'v7.0';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -162,21 +162,50 @@ const HEROES = [
   { name: 'Подрывник', desc: 'Мины с самого старта и сильный магнит', cost: 800, color: '#ff9f45',
     init: p => { p.w.mine = 1; p.magnet *= 1.5; } },
   { name: 'Маг бездны', desc: 'Чёрная дыра на старте, опыта на 15% больше', cost: 1000, color: '#8a7dff',
-    init: p => { p.w.hole = 1; p.xpMul += 0.15; } }
+    init: p => { p.w.hole = 1; p.xpMul += 0.15; } },
+  { name: 'Страж', desc: 'Начинает с щитом, получает на 20% меньше урона', cost: 1200, color: '#5ad1ff',
+    init: p => { p.w.shield = 1; p.shield = true; p.shieldT = 0; p.armor *= 0.8; } },
+  { name: 'Охотник', desc: 'Крит +12%, лазер на старте', cost: 1500, color: '#ff6b6b',
+    init: p => { p.crit += 0.12; p.w.laser = 1; } },
+  { name: 'Вампир', desc: 'Лечится от убийств: 1 HP за каждые 15 врагов. Старт: огонь', cost: 1800, color: '#d1315f',
+    init: p => { p.vamp = 15; p.w.fire = 1; } },
+  { name: 'Берсерк', desc: 'Чем меньше HP, тем сильнее урон (до +80%). Старт: волна', cost: 2200, color: '#ff8c1a',
+    init: p => { p.berserk = true; p.w.nova = 1; } }
 ];
 const SHOP = [
-  { id: 'hp',  name: 'Здоровье',  desc: '+10 макс. HP за уровень' },
-  { id: 'dmg', name: 'Урон',      desc: '+8% урона за уровень' },
-  { id: 'spd', name: 'Скорость',  desc: '+4% скорости за уровень' },
-  { id: 'xp',  name: 'Опыт',      desc: '+10% опыта за уровень' },
-  { id: 'mag', name: 'Магнит',    desc: '+15% радиуса притяжения' },
-  { id: 'crit', name: 'Меткость', desc: '+2% шанса крита за уровень' },
-  { id: 'dash', name: 'Рывок',    desc: 'Рывок перезаряжается на 5% быстрее' },
-  { id: 'regen', name: 'Регенерация', desc: '+0.25 HP в секунду за уровень' },
-  { id: 'luck', name: 'Удача',      desc: '+10% шанс бонусов с врагов' }
+  { id: 'hp',  tab: 0, name: 'Здоровье',  desc: '+10 макс. HP за уровень' },
+  { id: 'armor', tab: 0, name: 'Броня',   desc: '−3% получаемого урона за уровень' },
+  { id: 'regen', tab: 0, name: 'Регенерация', desc: '+0.25 HP в секунду за уровень' },
+  { id: 'spd', tab: 0, name: 'Скорость',  desc: '+4% скорости за уровень' },
+  { id: 'dash', tab: 0, name: 'Рывок',    desc: 'Рывок перезаряжается на 5% быстрее' },
+  { id: 'dmg', tab: 1, name: 'Урон',      desc: '+8% урона за уровень' },
+  { id: 'rate', tab: 1, name: 'Скорострельность', desc: 'Бластер стреляет на 3% чаще за уровень' },
+  { id: 'crit', tab: 1, name: 'Меткость', desc: '+2% шанса крита за уровень' },
+  { id: 'xp',  tab: 1, name: 'Опыт',      desc: '+10% опыта за уровень' },
+  { id: 'mag', tab: 1, name: 'Магнит',    desc: '+15% радиуса притяжения' },
+  { id: 'luck', tab: 1, name: 'Удача',    desc: '+10% шанс бонусов с врагов' },
+  { id: 'revive', tab: 2, max: 2, name: 'Воскрешение', desc: 'Раз за забег вернёт тебя с половиной HP', cost: lv => [800, 2000][lv] },
+  { id: 'rrl', tab: 2, max: 3, name: 'Запас обновлений', desc: '+1 обновление выбора на старте', cost: lv => 150 * (lv + 1) },
+  { id: 'head', tab: 2, max: 3, name: 'Фора', desc: '+1 бесплатный уровень на старте забега', cost: lv => 250 * (lv + 1) }
 ];
-const SHOP_MAX = 5;
-const shopCost = lv => 40 * (lv + 1);
+const SKINS = [
+  { name: 'Цвет героя', desc: 'Как задумано', cost: 0, c: null },
+  { name: 'Золото', desc: 'Тёплое золотое свечение', cost: 300, c: '#ffd166' },
+  { name: 'Лёд', desc: 'Холодный голубой', cost: 300, c: '#bff3ff' },
+  { name: 'Лава', desc: 'Раскалённый красный', cost: 500, c: '#ff5a3c' },
+  { name: 'Лайм', desc: 'Кислотно-зелёный', cost: 500, c: '#b6ff3c' },
+  { name: 'Радуга', desc: 'Переливается всеми цветами', cost: 1500, c: 'rainbow' }
+];
+const TRAILS = [
+  { name: 'Без следа', desc: 'Чисто и просто', cost: 0 },
+  { name: 'Искры', desc: 'Золотые искры за спиной', cost: 400 },
+  { name: 'Комета', desc: 'Шлейф цвета твоего скина', cost: 800 },
+  { name: 'Радужный след', desc: 'Разноцветный шлейф', cost: 1800 }
+];
+const TABS = ['Тело', 'Бой', 'Припасы', 'Скины', 'Следы'];
+const itMax = it => it.max || 8;
+const itCost = (it, lv) => (it.cost ? it.cost(lv) : 40 * (lv + 1));
+const bestKey = id => (M.diff === 1 ? id : id + '@' + M.diff);
 
 /* ───────────── улучшения на уровнях ───────────── */
 function weaponUp(id, title, descNew, descUp, max) {
@@ -270,7 +299,9 @@ const ACH = [
   { id: 'win_marathon', name: 'Покоритель титана', desc: 'Победи титана в «Марафоне»', c: 200 },
   { id: 'chaos5', name: 'Любитель хаоса', desc: 'Продержись 5 минут в «Хаосе»', c: 80 },
   { id: 'glass3', name: 'Стекло не бьётся', desc: '3 минуты в «Стеклянной пушке»', c: 80 },
-  { id: 'horde3k', name: 'Лавина', desc: 'Убей 3000 врагов в «Орде»', c: 80 }
+  { id: 'horde3k', name: 'Лавина', desc: 'Убей 3000 врагов в «Орде»', c: 80 },
+  { id: 'revive', name: 'Второй шанс', desc: 'Воскресни в забеге', c: 60 },
+  { id: 'style', name: 'Стиляга', desc: 'Купи скин или след', c: 50 }
 ];
 const KIND_STYLE = {
   weapon:  { c: '#ffd166', label: 'ОРУЖИЕ' },
@@ -297,13 +328,15 @@ let M = (() => {
   let m = {};
   try { m = JSON.parse(store.get('ns_meta', '{}')) || {}; } catch (e) { m = {}; }
   const legacy = parseInt(store.get('ns_best', '0'), 10) || 0;
-  const sh = Object.assign({ hp: 0, dmg: 0, spd: 0, xp: 0, mag: 0, crit: 0, dash: 0, regen: 0, luck: 0 }, m.shop || {});
-  Object.keys(sh).forEach(k => { sh[k] = clamp(sh[k] | 0, 0, SHOP_MAX); });
+  const sh = Object.assign({}, m.shop || {});
+  SHOP.forEach(it => { sh[it.id] = clamp(sh[it.id] | 0, 0, itMax(it)); });
   return {
     coins: Math.max(0, m.coins | 0), best: Math.max(m.best | 0, legacy), bestTime: +m.bestTime || 0,
     hero: clamp(m.hero | 0, 0, HEROES.length - 1),
     heroes: HEROES.map((_, i) => i === 0 || !!(m.heroes && m.heroes[i])),
     shop: sh,
+    skin: clamp(m.skin | 0, 0, SKINS.length - 1), skins: SKINS.map((_, i) => i === 0 || !!(m.skins && m.skins[i])),
+    trail: clamp(m.trail | 0, 0, TRAILS.length - 1), trails: TRAILS.map((_, i) => i === 0 || !!(m.trails && m.trails[i])),
     diff: m.diff === undefined ? 1 : clamp(m.diff | 0, 0, 2),
     ach: Object.assign({}, m.ach || {}),
     evos: Object.assign({}, m.evos || {}),
@@ -315,6 +348,8 @@ let M = (() => {
 })();
 function saveMeta() { store.set('ns_meta', JSON.stringify(M)); }
 if (!M.heroes[M.hero]) M.hero = 0;
+if (!M.skins[M.skin]) M.skin = 0;
+if (!M.trails[M.trail]) M.trail = 0;
 if (!M.modes[M.mode]) M.mode = 0;
 let soundOn = store.get('ns_sound', '1') !== '0';
 let showNums = store.get('ns_nums', '1') !== '0';
@@ -415,9 +450,9 @@ function newGame() {
     x: W / 2, y: H / 2, r: 12,
     hp: 100 + 10 * M.shop.hp, maxHp: 100 + 10 * M.shop.hp,
     speed: 230 * (1 + 0.04 * M.shop.spd), damage: 1.5 * (1 + 0.08 * M.shop.dmg),
-    fireDelay: 0.32, fireT: 0, shots: 1, pierce: 0, magnet: 100 * (1 + 0.15 * M.shop.mag),
+    fireDelay: 0.32 * (1 - 0.03 * M.shop.rate), fireT: 0, shots: 1, pierce: 0, magnet: 100 * (1 + 0.15 * M.shop.mag),
     dashCdMax: 1.6 * (1 - 0.05 * M.shop.dash), dashCd: 0, dashT: 0, dashDir: [1, 0], face: [1, 0], invuln: 0, aim: 0,
-    armor: 1, crit: 0.05 + 0.02 * M.shop.crit, xpMul: 1 + 0.1 * M.shop.xp, cnt: { armor: 0, crit: 0, xp: 0, dmg: 0, hp: 0, reg: 0 },
+    armor: 1 - 0.03 * M.shop.armor, crit: 0.05 + 0.02 * M.shop.crit, xpMul: 1 + 0.1 * M.shop.xp, cnt: { armor: 0, crit: 0, xp: 0, dmg: 0, hp: 0, reg: 0 },
     w: { orbit: 0, lightning: 0, nova: 0, shield: 0, drone: 0, boomerang: 0, fire: 0, mine: 0, laser: 0, hole: 0 },
     orbitA: 0, lightT: 1.2, novaT: 2.5, shield: false, shieldT: 0,
     droneA: 0, droneT: 0.5, boomT: 1.5, lastFx: -999, lastFy: -999,
@@ -433,10 +468,10 @@ function newGame() {
     p,
     enemies: [], bullets: [], ebullets: [], gems: [], parts: [], floats: [], bolts: [], rings: [], blades: [],
     booms: [], fires: [], drones: [], blasts: [], mines: [], holes: [], beams: [], toasts: [],
-    t: 0, kills: 0, level: 1, xp: 0, xpNeed: 6, pendingLv: MODES[M.mode].id === 'rush' ? 3 : 0,
+    t: 0, kills: 0, level: 1, xp: 0, xpNeed: 6, pendingLv: (MODES[M.mode].id === 'rush' ? 3 : 0) + M.shop.head,
     spawnT: 1, nextBoss: MODES[M.mode].boss0, bossCount: 0, bossKills: 0, stage: 0, shake: 0, flash: 0,
     banner: { text: '', t: 0 }, choices: [], score: 0, newBest: false, lockT: 0,
-    coinsEarned: 0, settled: false, chestsOpened: 0, bonusCoins: 0, nextEvent: 40, lastChest: 0, rerolls: 2, back: null,
+    coinsEarned: 0, settled: false, chestsOpened: 0, bonusCoins: 0, nextEvent: 40, lastChest: 0, rerolls: 2 + M.shop.rrl, back: null, revives: M.shop.revive, vk: 0,
     md: MODES[M.mode], mid: MODES[M.mode].id, startLv: MODES[M.mode].id === 'rush' ? 3 : 0, muts: [], meteors: [], metT: 2, won: false, titan: false
   };
 }
@@ -540,7 +575,7 @@ function settleRun() {
   const c = Math.floor((G.kills / 4 + G.t / 6 + G.bossKills * 20) * DIFF[M.diff].coin * G.md.coin) + G.bonusCoins;
   M.coins += c; G.coinsEarned = c;
   G.score = G.kills * 10 + Math.floor(G.t) * 5 + G.bossKills * 100;
-  const mb = M.mbest[G.mid] || (M.mbest[G.mid] = { score: 0, time: 0 });
+  const mb = M.mbest[bestKey(G.mid)] || (M.mbest[bestKey(G.mid)] = { score: 0, time: 0 });
   if (G.score > mb.score) { mb.score = G.score; G.newBest = true; }
   if (G.t > mb.time) mb.time = G.t;
   if (G.score > M.best) M.best = G.score;
@@ -637,7 +672,22 @@ function hurt(dmg) {
   p.hp -= dmg * p.armor; p.invuln = 0.7; G.shake = 10;
   burst(p.x, p.y, COL.pink, 16, 200, 0.5);
   sfx('hurt'); buzz(35);
-  if (p.hp <= 0) { p.hp = 0; die(); }
+  if (p.hp <= 0) {
+    if (G.revives > 0) { revive(); return; }
+    p.hp = 0; die();
+  }
+}
+function revive() {
+  const p = G.p;
+  G.revives--;
+  p.hp = Math.max(1, Math.round(p.maxHp * 0.5)); p.invuln = 2.5;
+  G.ebullets.length = 0;
+  G.rings.push({ x: p.x, y: p.y, r: 12, max: 380, dmg: 8 * p.damage, hit: new Set(), c: COL.gold });
+  G.shake = 14; G.flash = 0.6;
+  burst(p.x, p.y, COL.gold, 50, 320, 0.8);
+  toast('ВОСКРЕШЕНИЕ!');
+  unlock('revive');
+  sfx('level'); buzz([40, 30, 80]);
 }
 
 function hitEnemy(e, dmg, kx, ky, canCrit) {
@@ -645,6 +695,7 @@ function hitEnemy(e, dmg, kx, ky, canCrit) {
   const p = G.p;
   let crit = false;
   if (canCrit && Math.random() < p.crit) { dmg *= 2; crit = true; }
+  if (p.berserk) dmg *= 1 + 0.8 * (1 - p.hp / p.maxHp);
   e.hp -= dmg; e.flash = 0.08;
   const push = e.r < 30 ? 5 : 1;
   e.x += kx * push; e.y += ky * push;
@@ -658,6 +709,7 @@ function killEnemy(e) {
   if (e.dead) return;
   e.dead = true;
   G.kills++;
+  if (G.p.vamp && G.kills % G.p.vamp === 0 && G.p.hp > 0) G.p.hp = Math.min(G.p.maxHp, G.p.hp + 1);
   unlock('first');
   if (G.kills >= 300) unlock('k300');
   G.gems.push({ x: e.x, y: e.y, v: e.xp * G.md.xpMul * (hasMut('dxp') ? 2 : 1) * (hasMut('tough') ? 1.5 : 1) * (G.mid === 'rush' && e.type === 'boss' ? 4 : 1), kind: 'xp', pull: false, gone: false });
@@ -1061,7 +1113,7 @@ function resetAll() {
 function refundShop() {
   if (uiTime - armRefund < 3) {
     let back = 0;
-    for (const it of SHOP) for (let i = 0; i < M.shop[it.id]; i++) back += shopCost(i);
+    for (const it of SHOP) for (let i = 0; i < M.shop[it.id]; i++) back += itCost(it, i);
     armRefund = -99;
     if (!back) { sfx('nope'); return; }
     for (const it of SHOP) M.shop[it.id] = 0;
@@ -1189,6 +1241,10 @@ function update(dt) {
   }
   p.x = clamp(p.x + vx * dt, p.r, W - p.r);
   p.y = clamp(p.y + vy * dt, p.r, H - p.r);
+  if (M.trail && (vx * vx + vy * vy) > 400) {
+    const tc = M.trail === 1 ? COL.gold : M.trail === 2 ? skinColor(HEROES[M.hero].color) : 'hsl(' + Math.floor((G.t * 220) % 360) + ',100%,62%)';
+    G.parts.push({ x: p.x - vx * 0.012 + rand(-3, 3), y: p.y - vy * 0.012 + rand(-3, 3), vx: M.trail === 1 ? rand(-30, 30) : 0, vy: M.trail === 1 ? rand(-30, 30) : 0, life: M.trail === 1 ? 0.5 : 0.35, max: M.trail === 1 ? 0.5 : 0.35, c: tc, r: M.trail === 1 ? 2.2 : 5 });
+  }
 
   // автострельба бластера по ближайшему врагу
   p.fireT -= dt;
@@ -1486,20 +1542,24 @@ function menuLayout() {
     codex: { x: 112, y: 8, w: 96, h: 30 }
   };
 }
-function listLayout(n) {
+function listLayout(n, extra = 0) {
   const two = H < 720 && W >= 620, per = two ? Math.ceil(n / 2) : n;
   const rw = two ? Math.min((W - 48) / 2, 440) : Math.min(W - 32, 480);
-  const pitch = clamp(Math.floor((H - 158) / per), 46, 66), rh = pitch - 8;
-  const contentH = 92 + per * pitch + 56, top = Math.max(0, (H - contentH) / 2);
+  const pitch = clamp(Math.floor((H - 158 - extra) / per), 42, 66), rh = pitch - 8;
+  const contentH = 92 + extra + per * pitch + 56, top = Math.max(0, (H - contentH) / 2);
   const rows = [];
   for (let i = 0; i < n; i++) {
     const col = two ? Math.floor(i / per) : 0, row = two ? i % per : i;
     const x = two ? W / 2 + (col === 0 ? -rw - 8 : 8) : (W - rw) / 2;
-    rows.push({ x, y: top + 92 + row * pitch, w: rw, h: rh });
+    rows.push({ x, y: top + 92 + extra + row * pitch, w: rw, h: rh });
   }
-  return { top, rows, back: { x: W / 2 - 100, y: top + 92 + per * pitch + 6, w: 200, h: 44 } };
+  return { top, rows, back: { x: W / 2 - 100, y: top + 92 + extra + per * pitch + 6, w: 200, h: 44 } };
 }
-const shopLayout = () => listLayout(SHOP.length);
+const shopLayout = () => {
+  const l = listLayout(shopRows().length, 44), w = Math.min(W - 24, 480), tw = w / TABS.length;
+  l.tabs = TABS.map((_, i) => ({ x: (W - w) / 2 + i * tw + 2, y: l.top + 84, w: tw - 4, h: 34 }));
+  return l;
+};
 const achLayout = () => listLayout(ACH.length);
 function cardRects() {
   const n = G.choices.length, out = [];
@@ -1531,11 +1591,29 @@ function menuPlay() {
     M.coins -= h.cost; M.heroes[M.hero] = true; saveMeta(); sfx('buy');
   } else sfx('nope');
 }
-function shopBuy(i) {
-  const s = SHOP[i], lv = M.shop[s.id], cost = shopCost(lv);
-  if (lv >= SHOP_MAX || M.coins < cost) { sfx('nope'); return; }
-  M.coins -= cost; M.shop[s.id] = lv + 1; saveMeta(); sfx('buy');
+let shopTab = 0;
+function shopRows() {
+  if (shopTab <= 2) return SHOP.filter(it => it.tab === shopTab).map(it => ({ k: 'up', it }));
+  if (shopTab === 3) return SKINS.map((sk, i) => ({ k: 'skin', sk, i }));
+  return TRAILS.map((sk, i) => ({ k: 'trail', sk, i }));
 }
+function shopAct(row) {
+  if (!row) return;
+  if (row.k === 'up') {
+    const it = row.it, lv = M.shop[it.id], cost = itCost(it, lv);
+    if (lv >= itMax(it) || M.coins < cost) { sfx('nope'); return; }
+    M.coins -= cost; M.shop[it.id] = lv + 1; saveMeta(); sfx('buy');
+    return;
+  }
+  const own = row.k === 'skin' ? M.skins : M.trails;
+  if (!own[row.i]) {
+    if (M.coins < row.sk.cost) { sfx('nope'); return; }
+    M.coins -= row.sk.cost; own[row.i] = true; sfx('buy'); unlock('style');
+  } else sfx('click');
+  if (row.k === 'skin') M.skin = row.i; else M.trail = row.i;
+  saveMeta();
+}
+const shopBuy = i => shopAct(shopRows()[i]);
 
 /* ───────────── ввод ───────────── */
 function toLogical(e) {
@@ -1597,7 +1675,11 @@ cv.addEventListener('pointerdown', e => {
       const s = shopLayout(), sb = shopBtns();
       if (inRect(q, sb.back)) { G.state = 'menu'; sfx('click'); }
       else if (inRect(q, sb.refund)) refundShop();
-      else s.rows.forEach((r, i) => { if (inRect(q, r)) shopBuy(i); });
+      else {
+        s.tabs.forEach((t, i) => { if (inRect(q, t)) { shopTab = i; sfx('click'); } });
+        const rws = shopRows();
+        s.rows.forEach((r, i) => { if (inRect(q, r)) shopAct(rws[i]); });
+      }
       break;
     }
     case 'pause':
@@ -1669,6 +1751,8 @@ window.addEventListener('keydown', e => {
     else if (c === 'KeyC') { G.back = 'menu'; G.state = 'codex'; sfx('click'); }
   } else if (s === 'shop') {
     if (c === 'Escape' || c === 'Backspace' || c === 'KeyM') { G.state = 'menu'; sfx('click'); }
+    else if (c === 'ArrowRight' || c === 'Tab') { shopTab = (shopTab + 1) % TABS.length; sfx('click'); }
+    else if (c === 'ArrowLeft') { shopTab = (shopTab + TABS.length - 1) % TABS.length; sfx('click'); }
     else if (/^(Digit|Numpad)[1-9]$/.test(c)) shopBuy(Number(c.slice(-1)) - 1);
   } else if (s === 'ach') {
     if (c === 'Escape' || c === 'Backspace' || c === 'KeyT') { G.state = 'menu'; sfx('click'); }
@@ -2010,7 +2094,7 @@ function drawWorld() {
     const blink = p.invuln > 0 && Math.floor(G.t * 20) % 2 === 0;
     if (!blink) {
       disc(p.x, p.y, p.r + 5, null, '#1f7a8c', 2);
-      disc(p.x, p.y, p.r, p.dashT > 0 ? '#ffffff' : HEROES[M.hero].color, '#ffffff', 2);
+      disc(p.x, p.y, p.r, p.dashT > 0 ? '#ffffff' : skinColor(HEROES[M.hero].color), '#ffffff', 2);
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(p.x + Math.cos(p.aim) * (p.r + 10), p.y + Math.sin(p.aim) * (p.r + 10));
@@ -2039,6 +2123,7 @@ function drawHud() {
   rrect(14, 18, bw, 18, 6, '#33111b', COL.pink, 1.5);
   if (f > 0) rrect(14, 18, bw * f, 18, 6, COL.pink);
   txt('HP ' + Math.ceil(p.hp) + ' / ' + p.maxHp, 14 + bw / 2, 28, 12, '#fff');
+  if (G.revives > 0) txt('♥'.repeat(G.revives), 14 + bw - 6, 28, 13, COL.gold, 'right', 800);
   const m = Math.floor(G.t / 60), s = Math.floor(G.t % 60);
   txt(m + ':' + String(s).padStart(2, '0') + '   убито ' + G.kills + '   ур. ' + G.level, W - 14, 28, 14, COL.ink, 'right', 600);
 
@@ -2109,8 +2194,14 @@ function drawControls() {
   }
 }
 
+function skinColor(fallback) {
+  const sk = SKINS[M.skin];
+  if (!sk || !sk.c) return fallback;
+  if (sk.c === 'rainbow') return 'hsl(' + Math.floor((uiTime * 140) % 360) + ',100%,65%)';
+  return sk.c;
+}
 function drawHeroPreview(h, x, y) {
-  disc(x, y, 18, h.color, '#ffffff', 2);
+  disc(x, y, 18, skinColor(h.color), '#ffffff', 2);
   if (h.name === 'Клинок') {
     const a = uiTime * 3;
     for (let i = 0; i < 2; i++) disc(x + Math.cos(a + i * Math.PI) * 30, y + Math.sin(a + i * Math.PI) * 30, 5, '#ffd1de', '#ff8fab', 2);
@@ -2169,25 +2260,46 @@ function drawMenu() {
     ? ['Зажми и тяни палец, чтобы двигаться', 'Рывок и пауза: кнопки на экране']
     : ['Enter — играть, M — магазин, T — награды, H — сложность', 'S — настройки, C — эволюции, G — режим, WASD, пробел — рывок'];
   lines.forEach((ln, i) => txt(ln, cx, top + 464 + i * 22, fitSize(ln, W - 40, 14, 600), COL.ink, 'center', 600));
-  const mbm = M.mbest[md.id];
+  const mbm = M.mbest[bestKey(md.id)];
   if (mbm && mbm.score) txt('Рекорд ' + mbm.score + (mbm.time ? '   ·   лучшее время ' + Math.floor(mbm.time / 60) + ':' + String(Math.floor(mbm.time % 60)).padStart(2, '0') : ''), cx, top + 512, 15, COL.gold, 'center', 800);
   txt(VERSION_LABEL, W - 10, H - 12, 12, COL.dim, 'right', 600);
 }
 
 function drawShop() {
-  const s = shopLayout(), top = s.top;
+  const s = shopLayout(), top = s.top, rows = shopRows();
   txt('МАГАЗИН', W / 2, top + 40, 34, COL.cyan);
   coinLabel(M.coins, W / 2, top + 72, 18, 'center');
-  SHOP.forEach((it, i) => {
-    const r = s.rows[i], lv = M.shop[it.id], maxed = lv >= SHOP_MAX, cost = shopCost(lv), can = !maxed && M.coins >= cost;
-    rrect(r.x, r.y, r.w, r.h, 12, COL.panel, can ? COL.green : '#2c3055', 2);
-    txt(it.name, r.x + 16, r.y + r.h * 0.345, 18, '#fff', 'left');
-    txt(it.desc, r.x + 16, r.y + r.h * 0.71, fitSize(it.desc, r.w - 170, 13, 600), COL.dim, 'left', 600);
-    for (let k = 0; k < SHOP_MAX; k++) {
-      rrect(r.x + r.w - 16 - (SHOP_MAX - k) * 15, r.y + r.h * 0.2, 11, 11, 3, k < lv ? COL.green : '#262a4d');
+  s.tabs.forEach((t, i) => {
+    const on = i === shopTab;
+    rrect(t.x, t.y, t.w, t.h, 10, on ? 'rgba(125,249,255,0.22)' : COL.panel, on ? COL.cyan : '#2c3055', 2);
+    txt(TABS[i], t.x + t.w / 2, t.y + t.h / 2 + 1, fitSize(TABS[i], t.w - 8, 13, 700), on ? '#fff' : COL.dim, 'center', 700);
+  });
+  rows.forEach((row, i) => {
+    const r = s.rows[i];
+    if (row.k === 'up') {
+      const it = row.it, mx = itMax(it), lv = M.shop[it.id], maxed = lv >= mx, cost = itCost(it, lv), can = !maxed && M.coins >= cost;
+      rrect(r.x, r.y, r.w, r.h, 12, COL.panel, can ? COL.green : '#2c3055', 2);
+      txt(it.name, r.x + 16, r.y + r.h * 0.345, 18, '#fff', 'left');
+      txt(it.desc, r.x + 16, r.y + r.h * 0.71, fitSize(it.desc, r.w - 150, 13, 600), COL.dim, 'left', 600);
+      const ps = mx > 5 ? 9 : 11, pp = mx > 5 ? 12 : 15;
+      for (let k = 0; k < mx; k++) rrect(r.x + r.w - 16 - (mx - k) * pp, r.y + r.h * 0.2, ps, ps, 3, k < lv ? COL.green : '#262a4d');
+      if (maxed) txt('МАКС', r.x + r.w - 16, r.y + r.h * 0.71, 14, COL.green, 'right');
+      else coinLabel(cost, r.x + r.w - 16, r.y + r.h * 0.71, 15, 'right', can ? COL.gold : '#7a6a4a');
+    } else {
+      const own = row.k === 'skin' ? M.skins[row.i] : M.trails[row.i], eq = (row.k === 'skin' ? M.skin : M.trail) === row.i;
+      const can = !own && M.coins >= row.sk.cost;
+      rrect(r.x, r.y, r.w, r.h, 12, COL.panel, eq ? COL.green : can ? COL.gold : '#2c3055', 2);
+      let tx = r.x + 16;
+      if (row.k === 'skin') {
+        const c0 = row.sk.c === 'rainbow' ? 'hsl(' + Math.floor((uiTime * 140) % 360) + ',100%,65%)' : (row.sk.c || HEROES[M.hero].color);
+        disc(r.x + 28, r.y + r.h / 2, 11, c0, '#ffffff', 2); tx = r.x + 52;
+      }
+      txt(row.sk.name, tx, r.y + r.h * 0.345, 18, '#fff', 'left');
+      txt(row.sk.desc, tx, r.y + r.h * 0.71, fitSize(row.sk.desc, r.w - 150, 13, 600), COL.dim, 'left', 600);
+      if (eq) txt('ВЫБРАН', r.x + r.w - 16, r.y + r.h * 0.5, 14, COL.green, 'right');
+      else if (own) txt('Надеть', r.x + r.w - 16, r.y + r.h * 0.5, 14, COL.cyan, 'right');
+      else coinLabel(row.sk.cost, r.x + r.w - 16, r.y + r.h * 0.5, 15, 'right', can ? COL.gold : '#7a6a4a');
     }
-    if (maxed) txt('МАКС', r.x + r.w - 16, r.y + r.h * 0.71, 14, COL.green, 'right');
-    else coinLabel(cost, r.x + r.w - 16, r.y + r.h * 0.71, 15, 'right', can ? COL.gold : '#7a6a4a');
   });
   const sb = shopBtns();
   button(sb.back, 'Назад', COL.cyan, true);
@@ -2265,7 +2377,7 @@ function drawModes() {
     txt(md.desc, r.x + 16, r.y + r.h * 0.71, fitSize(md.desc, r.w - 150, 12, 600), COL.dim, 'left', 600);
     if (!own) coinLabel(md.cost, r.x + r.w - 16, r.y + r.h * 0.5, 16, 'right', can ? COL.gold : '#7a6a4a');
     else if (sel) txt('ВЫБРАН', r.x + r.w - 16, r.y + r.h * 0.5, 14, md.c, 'right');
-    else { const mb = M.mbest[md.id]; txt(mb && mb.score ? 'рекорд ' + mb.score : 'играть', r.x + r.w - 16, r.y + r.h * 0.5, 13, COL.dim, 'right', 600); }
+    else { const mb = M.mbest[bestKey(md.id)]; txt(mb && mb.score ? 'рекорд ' + mb.score : 'играть', r.x + r.w - 16, r.y + r.h * 0.5, 13, COL.dim, 'right', 600); }
   });
   button(s.back, 'Назад', COL.cyan, true);
 }
@@ -2328,7 +2440,7 @@ function drawDead() {
   txt(stats, W / 2, cy - 108, fitSize(stats, W - 32, 18, 600), COL.ink, 'center', 600);
   txt('Счёт ' + G.score, W / 2, cy - 62, 34, COL.gold);
   if (G.newBest) txt('НОВЫЙ РЕКОРД!', W / 2, cy - 22, 22, COL.green);
-  else txt(G.md.name + ' · рекорд ' + M.mbest[G.mid].score, W / 2, cy - 22, 18, COL.dim, 'center', 600);
+  else txt(G.md.name + ' · рекорд ' + (M.mbest[bestKey(G.mid)] || { score: 0 }).score, W / 2, cy - 22, 18, COL.dim, 'center', 600);
   coinLabel('+' + G.coinsEarned + ' искр', W / 2, cy + 28, 20, 'center');
   const ow = WEAPON_ICONS.filter(([id]) => G.p.w[id] > 0);
   ow.forEach(([id, color], i) => {
@@ -2413,7 +2525,7 @@ resize();
 G = newGame();
 window.__neonSurvivors = {
   get G() { return G; }, get M() { return M; }, input, frame, resize,
-  layoutUI, menuLayout, shopLayout, achLayout, cardRects, startGame, spawnEnemy, castLightning, UPGRADES, HEROES, SHOP,
+  layoutUI, menuLayout, shopLayout, achLayout, cardRects, startGame, spawnEnemy, castLightning, UPGRADES, HEROES, hurt, settleRun, SHOP, SKINS, TRAILS, shopRows, shopAct, revive, setTab: t => { shopTab = t; },
   size: () => ({ W, H }), TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta, MODES, MUTS, pickMode, addMut, win, S, reroll, skipLevel, pauseLayout, levelBtns, listLayout, SET_ROWS
 };
 requestAnimationFrame(frame);
