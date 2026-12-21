@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v9.3';
+const VERSION_LABEL = 'v10.0';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -137,7 +137,13 @@ const MODES = [
   { id: 'giant',    name: 'Великаны', desc: 'Враги крупнее и крепче, но их меньше. Опыта ×1.6', cost: 900, c: '#9dff6b',
     hpMul: 1.35, xpMul: 1.6, spawnMul: 0.6, rateMul: 1, capMul: 0.7, evMul: 1, coin: 1.2, boss0: 45, bossEvery: 50, time: 1, size: 1.6 },
   { id: 'sprint',   name: 'Спринт', desc: '5 минут на тройной скорости. Продержись до конца', cost: 600, c: '#ffe14d',
-    hpMul: 0.85, xpMul: 2.5, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 0.7, coin: 0.9, boss0: 40, bossEvery: 60, time: 1.8, bossHpMul: 0.6, dmgMul: 0.8 }
+    hpMul: 0.85, xpMul: 2.5, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 0.7, coin: 0.9, boss0: 40, bossEvery: 60, time: 1.8, bossHpMul: 0.6, dmgMul: 0.8 },
+  { id: 'hardcore', name: 'Хардкор', desc: 'Без регенерации и аптечек, зато HP ×1.6. Искры ×2.2', cost: 1000, c: '#ff4d4d',
+    hpMul: 1.1, xpMul: 1.2, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 1, coin: 2.2, boss0: 45, bossEvery: 50, time: 1, noheal: true },
+  { id: 'boom', name: 'Бомбопад', desc: 'Часть врагов взрывается после смерти. Держи дистанцию. Искры ×1.5', cost: 900, c: '#ff9f45',
+    hpMul: 1, xpMul: 1.3, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 1, coin: 1.5, boss0: 45, bossEvery: 50, time: 1, boom: true },
+  { id: 'gold', name: 'Золотая лихорадка', desc: 'Золотые враги дают искры прямо в забеге. Враги крепче', cost: 800, c: '#ffd166',
+    hpMul: 1.15, xpMul: 1, spawnMul: 1.1, rateMul: 1, capMul: 1, evMul: 0.8, coin: 1.1, boss0: 45, bossEvery: 50, time: 1, gold: true }
 ];
 const MUTS = [
   { id: 'sprint',  name: 'Спринт',         desc: 'Враги быстрее на 25%' },
@@ -183,7 +189,13 @@ const HEROES = [
   { name: 'Вампир', desc: 'Лечится от убийств: 1 HP за каждые 15 врагов. Старт: огонь', cost: 1800, color: '#d1315f',
     init: p => { p.vamp = 15; p.w.fire = 1; } },
   { name: 'Берсерк', desc: 'Чем меньше HP, тем сильнее урон (до +80%). Старт: волна', cost: 2200, color: '#ff8c1a',
-    init: p => { p.berserk = true; p.w.nova = 1; } }
+    init: p => { p.berserk = true; p.w.nova = 1; } },
+  { name: 'Алхимик', desc: 'Ядовитые облака на старте, бонусы с врагов на 25% чаще', cost: 2400, color: '#8dff5a',
+    init: p => { p.w.toxin = 1; p.luck *= 1.25; } },
+  { name: 'Звездочёт', desc: 'Метеориты на старте, опыта на 10% больше, сильный магнит', cost: 2600, color: '#ffb36b',
+    init: p => { p.w.meteor = 1; p.xpMul += 0.1; p.magnet *= 1.3; } },
+  { name: 'Жнец', desc: 'Лунный серп на старте, скорость +8%, крит +6%', cost: 2800, color: '#b9c4ff',
+    init: p => { p.w.scythe = 1; p.speed *= 1.08; p.crit += 0.06; } }
 ];
 const SHOP = [
   { id: 'hp',  tab: 0, name: 'Здоровье',  desc: '+10 макс. HP за уровень' },
@@ -216,7 +228,11 @@ const SKINS = [
   { name: 'Кровь', desc: 'Тёмно-красный', cost: 600, c: '#c1121f' },
   { name: 'Хром', desc: 'Холодный металл', cost: 700, c: '#d9e2ec' },
   { name: 'Пульс', desc: 'Мигает голубым и белым', cost: 1200, c: 'pulse' },
-  { name: 'Закат', desc: 'Переливается от красного к жёлтому', cost: 1500, c: 'sunset' }
+  { name: 'Закат', desc: 'Переливается от красного к жёлтому', cost: 1500, c: 'sunset' },
+  { name: 'Изумруд', desc: 'Глубокий зелёный', cost: 600, c: '#34e08a' },
+  { name: 'Янтарь', desc: 'Тёплый оранжево-жёлтый', cost: 600, c: '#ffb000' },
+  { name: 'Фуксия', desc: 'Яркий пурпурный', cost: 700, c: '#ff2bd6' },
+  { name: 'Тень', desc: 'Тёмно-серый с холодным отливом', cost: 800, c: '#8892a6' }
 ];
 const TRAILS = [
   { name: 'Без следа', desc: 'Чисто и просто', cost: 0 },
@@ -225,7 +241,9 @@ const TRAILS = [
   { name: 'Радужный след', desc: 'Разноцветный шлейф', cost: 1800 },
   { name: 'Пламя', desc: 'Огненный хвост, летит вверх', cost: 900 },
   { name: 'Звёздная пыль', desc: 'Мелкие белые искорки', cost: 1000 },
-  { name: 'Неон-линия', desc: 'Тонкая светящаяся линия', cost: 1300 }
+  { name: 'Неон-линия', desc: 'Тонкая светящаяся линия', cost: 1300 },
+  { name: 'Ледяная крошка', desc: 'Голубые льдинки', cost: 900 },
+  { name: 'Конфетти', desc: 'Праздничные разноцветные искры', cost: 1400 }
 ];
 const TABS = ['Тело', 'Бой', 'Запас', 'Скины', 'Следы', 'Арена', 'Пули'];
 const ARENAS = [
@@ -243,7 +261,10 @@ const BULLETS = [
   { name: 'Золотые', desc: 'Тёплое золото', cost: 300, c: '255,209,102' },
   { name: 'Кислотные', desc: 'Ядовито-зелёные', cost: 400, c: '182,255,60' },
   { name: 'Алые', desc: 'Красные, как лава', cost: 400, c: '255,77,109' },
-  { name: 'Радужные', desc: 'Каждая пуля своего цвета', cost: 1200, c: 'rainbow' }
+  { name: 'Радужные', desc: 'Каждая пуля своего цвета', cost: 1200, c: 'rainbow' },
+  { name: 'Фиолетовые', desc: 'Глубокий фиолетовый', cost: 400, c: '170,120,255' },
+  { name: 'Белые', desc: 'Яркие белые трассеры', cost: 300, c: '240,248,255' },
+  { name: 'Янтарные', desc: 'Тёплый янтарь', cost: 400, c: '255,176,0' }
 ];
 const itMax = it => it.max || 8;
 const itCost = (it, lv) => (it.cost ? it.cost(lv) : 40 * (lv + 1));
@@ -276,6 +297,9 @@ const UPGRADES = [
   weaponUp('spear', 'Копья', 'Метает копья в ближайших врагов, они пробивают насквозь', 'Больше копий, быстрее и сильнее', 5),
   weaponUp('frost', 'Морозная аура', 'Ледяное поле вокруг тебя замедляет и ранит врагов', 'Шире, холоднее и сильнее', 5),
   weaponUp('missile', 'Ракеты', 'Самонаводящиеся ракеты взрываются при ударе', 'Больше ракет, шире взрыв', 5),
+  weaponUp('meteor', 'Метеориты', 'С неба падают метеориты на врагов вокруг', 'Больше метеоритов, шире и сильнее взрыв', 5),
+  weaponUp('scythe', 'Лунный серп', 'Широкий удар серпом по ближайшему врагу', 'Шире, дальше и чаще', 5),
+  weaponUp('toxin', 'Токсичный флакон', 'Бросает флакон: ядовитое облако ранит и замедляет врагов', 'Больше облаков, шире и дольше', 5),
   weaponUp('tesla', 'Тесла-башни', 'Ставит башни, которые бьют молнией по врагам вокруг', 'Больше башен, быстрее и сильнее', 5),
   stat('blaster', 'Скорострельность', 'Бластер стреляет на 20% быстрее',
     p => { p.fireDelay = Math.max(0.07, p.fireDelay * 0.8); }, p => p.fireDelay > 0.08),
@@ -309,6 +333,8 @@ const UPGRADES = [
     p => { p.critMul = (p.critMul || 2) + 0.4; p.cnt.cm = (p.cnt.cm || 0) + 1; }, p => (p.cnt.cm || 0) < 4),
   stat('passive', 'Вампиризм', 'Убийства врагов лечат тебя',
     p => { p.vamp = p.vamp ? Math.max(5, p.vamp - 4) : 24; p.cnt.vp = (p.cnt.vp || 0) + 1; }, p => (p.cnt.vp || 0) < 3),
+  stat('passive', 'Сокровищница', '+12% искр за забег',
+    p => { p.cnt.tr = (p.cnt.tr || 0) + 1; }, p => (p.cnt.tr || 0) < 3),
   stat('passive', 'Золотая жила', '+30% шанс бонусов с врагов',
     p => { p.luck *= 1.3; p.cnt.gl = (p.cnt.gl || 0) + 1; }, p => (p.cnt.gl || 0) < 3)
 ];
@@ -330,7 +356,10 @@ const EVOS = [
   { id: 'spear', w: 'spear', wmax: 5, need: 'Острые грани', title: 'Копья судьбы', desc: '+3 копья, пробивают всех, урон +60%' },
   { id: 'frost', w: 'frost', wmax: 5, need: 'Крепкая броня', title: 'Абсолютный ноль', desc: 'Аура шире на 35%, враги почти замирают, урон +60%' },
   { id: 'missile', w: 'missile', wmax: 5, need: 'Критическая сила', title: 'Кассетный залп', desc: 'Вдвое больше ракет, взрывы шире, урон +50%' },
-  { id: 'tesla', w: 'tesla', wmax: 5, need: 'Реген-модуль', title: 'Грозовой купол', desc: '+1 башня, бьют по 2 целям, урон +50%' }
+  { id: 'tesla', w: 'tesla', wmax: 5, need: 'Реген-модуль', title: 'Грозовой купол', desc: '+1 башня, бьют по 2 целям, урон +50%' },
+  { id: 'meteor', w: 'meteor', wmax: 5, need: 'Жажда знаний', title: 'Звездопад', desc: '+2 метеорита, взрыв шире на 30%, урон +50%' },
+  { id: 'scythe', w: 'scythe', wmax: 5, need: 'Меткий глаз', title: 'Лунное затмение', desc: 'Удар почти по кругу, на 25% чаще, урон +50%' },
+  { id: 'toxin', w: 'toxin', wmax: 5, need: 'Золотая жила', title: 'Чума', desc: '+1 флакон, облака шире и дольше, урон +60%' }
 ];
 const ROMAN = ['', 'I', 'II', 'III'];
 const rankMul = (p, id) => 1 + 0.12 * ((p.rank && p.rank[id]) || 0);
@@ -349,7 +378,10 @@ const RANK_PERKS = {
   spear: ['+1 копьё', '+2 копья', '+4 копья и быстрее полёт'],
   frost: ['Радиус ауры +12%', 'Замороженные получают на 25% больше урона', 'Почти полная заморозка, радиус +36%'],
   missile: ['+1 ракета', '+2 ракеты, взрыв шире', 'Ракеты раскалываются на кассеты'],
-  tesla: ['+1 башня', '+2 башни, бьют дальше', 'Башни бьют сразу по 2 целям']
+  tesla: ['+1 башня', '+2 башни, бьют дальше', 'Башни бьют сразу по 2 целям'],
+  meteor: ['+1 метеорит', '+2 метеорита, взрыв шире', 'Падают быстрее и оставляют огонь'],
+  scythe: ['Удар дальше на 15%', 'Шире и перезарядка −15%', 'Второй удар назад следом'],
+  toxin: ['Облака шире', '+1 флакон', 'Отравленные враги оставляют облако при смерти']
 };
 function rankCards(p) {
   return EVOS.filter(ev => p.evo[ev.id] && (p.rank[ev.id] || 0) < 3).map(ev => {
@@ -400,7 +432,11 @@ const ACH = [
   { id: 'ice5', name: 'Не замёрз', desc: 'Продержись 5 минут в «Леднике»', c: 80 },
   { id: 'lava5', name: 'Огнеупорный', desc: 'Продержись 5 минут в «Вулкане»', c: 80 },
   { id: 'rank3', name: 'Мастер эволюции', desc: 'Подними ранг эволюции до III', c: 100 },
-  { id: 'night5', name: 'Ночной охотник', desc: 'Продержись 5 минут в «Ночи»', c: 80 }
+  { id: 'night5', name: 'Ночной охотник', desc: 'Продержись 5 минут в «Ночи»', c: 80 },
+  { id: 'neoevo', name: 'Новая кровь', desc: 'Эволюционируй метеориты, серп или токсин', c: 100 },
+  { id: 'hc3', name: 'Без права на ошибку', desc: '3 минуты в «Хардкоре»', c: 120 },
+  { id: 'boom3', name: 'Сапёр', desc: '3 минуты в «Бомбопаде»', c: 100 },
+  { id: 'gold3', name: 'Золотоискатель', desc: 'Убей 15 золотых врагов в «Золотой лихорадке»', c: 100 }
 ];
 const KIND_STYLE = {
   weapon:  { c: '#ffd166', label: 'ОРУЖИЕ' },
@@ -412,7 +448,8 @@ const WEAPON_ICONS = [
   ['orbit', '#ff8fab'], ['lightning', '#ffd166'], ['nova', '#7df9ff'], ['shield', '#5cff9d'],
   ['drone', '#9dff6b'], ['boomerang', '#c58bff'], ['fire', '#ff9f45'],
   ['mine', '#ffb347'], ['laser', '#ff5ad1'], ['hole', '#8a7dff'],
-  ['spear', '#ffd166'], ['frost', '#9fe8ff'], ['missile', '#ff7a3d'], ['tesla', '#c4baff']
+  ['spear', '#ffd166'], ['frost', '#9fe8ff'], ['missile', '#ff7a3d'], ['tesla', '#c4baff'],
+  ['meteor', '#ffb36b'], ['scythe', '#b9c4ff'], ['toxin', '#8dff5a']
 ];
 
 /* ───────────── утилиты ───────────── */
@@ -557,21 +594,22 @@ function newGame() {
     fireDelay: 0.32 * (1 - 0.03 * M.shop.rate), fireT: 0, shots: 1, pierce: 0, magnet: 100 * (1 + 0.15 * M.shop.mag),
     dashCdMax: 1.6 * (1 - 0.05 * M.shop.dash), dashCd: 0, dashT: 0, dashDir: [1, 0], face: [1, 0], invuln: 0, aim: 0,
     armor: 1 - 0.03 * M.shop.armor, crit: 0.05 + 0.02 * M.shop.crit, xpMul: 1 + 0.1 * M.shop.xp, cnt: { armor: 0, crit: 0, xp: 0, dmg: 0, hp: 0, reg: 0 },
-    w: { orbit: 0, lightning: 0, nova: 0, shield: 0, drone: 0, boomerang: 0, fire: 0, mine: 0, laser: 0, hole: 0, spear: 0, frost: 0, missile: 0, tesla: 0 },
+    w: { orbit: 0, lightning: 0, nova: 0, shield: 0, drone: 0, boomerang: 0, fire: 0, mine: 0, laser: 0, hole: 0, spear: 0, frost: 0, missile: 0, tesla: 0, meteor: 0, scythe: 0, toxin: 0 },
     orbitA: 0, lightT: 1.2, novaT: 2.5, shield: false, shieldT: 0,
     droneA: 0, droneT: 0.5, boomT: 1.5, lastFx: -999, lastFy: -999,
-    mineT: 2, laserT: 3, holeT: 4, spearT: 1, missT: 1.5, teslaT: 2, frostT: 0.5, frostR: 80, evo: {}, rank: {}, pick: {}, regen: 0.25 * M.shop.regen, luck: 1 + 0.1 * M.shop.luck
+    mineT: 2, laserT: 3, holeT: 4, spearT: 1, missT: 1.5, teslaT: 2, meteorT: 2.5, scytheT: 1, toxT: 2, frostT: 0.5, frostR: 80, evo: {}, rank: {}, pick: {}, regen: 0.25 * M.shop.regen, luck: 1 + 0.1 * M.shop.luck
   };
   HEROES[M.hero].init(p);
   if (MODES[M.mode].id === 'glass') {
     p.maxHp = Math.round(p.maxHp * 0.4); p.damage *= 2.5; p.fireDelay *= 0.7; p.dashCdMax *= 0.5;
   }
+  if (MODES[M.mode].noheal) { p.maxHp = Math.round(p.maxHp * 1.6); p.regen = 0; }
   p.hp = p.maxHp;
   return {
     state: 'menu',                 // menu / shop / ach / play / pause / levelup / dead
     p,
     enemies: [], bullets: [], ebullets: [], gems: [], parts: [], floats: [], bolts: [], rings: [], blades: [],
-    booms: [], fires: [], drones: [], missiles: [], towers: [], blasts: [], mines: [], holes: [], beams: [], toasts: [],
+    booms: [], fires: [], drones: [], missiles: [], towers: [], blasts: [], mines: [], holes: [], beams: [], toasts: [], strikes: [], slashes: [], clouds: [], goldKills: 0,
     t: 0, kills: 0, level: 1, xp: 0, xpNeed: 6, pendingLv: (MODES[M.mode].id === 'rush' ? 3 : 0) + M.shop.head,
     spawnT: 1, nextBoss: MODES[M.mode].boss0, bossCount: 0, bossKills: 0, stage: 0, shake: 0, flash: 0,
     banner: { text: '', t: 0 }, choices: [], score: 0, newBest: false, lockT: 0,
@@ -674,6 +712,9 @@ function checkAch() {
   if (G.mid === 'chaos' && G.t >= 300) unlock('chaos5');
   if (G.mid === 'glass' && G.t >= 180) unlock('glass3');
   if (G.mid === 'ice' && G.t >= 300) unlock('ice5');
+  if (G.mid === 'hardcore' && G.t >= 180) unlock('hc3');
+  if (G.mid === 'boom' && G.t >= 180) unlock('boom3');
+  if (['meteor', 'scythe', 'toxin'].some(k => p.evo[k])) unlock('neoevo');
   if (G.mid === 'lava' && G.t >= 300) unlock('lava5');
   if (G.mid === 'night' && G.t >= 300) unlock('night5');
   if (G.mid === 'horde' && G.kills >= 3000) unlock('horde3k');
@@ -682,7 +723,7 @@ function checkAch() {
 function settleRun() {
   if (G.settled) return 0;
   G.settled = true;
-  const c = Math.floor((G.kills / 4 + G.t / 6 + G.bossKills * 20) * DIFF[M.diff].coin * G.md.coin) + G.bonusCoins;
+  const c = Math.floor((Math.floor((G.kills / 4 + G.t / 6 + G.bossKills * 20) * DIFF[M.diff].coin * G.md.coin) + G.bonusCoins) * (1 + 0.12 * (G.p.cnt.tr || 0)));
   M.coins += c; G.coinsEarned = c;
   G.score = G.kills * 10 + Math.floor(G.t) * 5 + G.bossKills * 100;
   const mb = M.mbest[bestKey(G.mid)] || (M.mbest[bestKey(G.mid)] = { score: 0, time: 0 });
@@ -762,6 +803,10 @@ function spawnEnemy(kind, x, y) {
     e.cd = 3;
     G.bossCount++;
   }
+  if (kind !== 'boss' && kind !== 'mini' && kind !== 'goblin' && kind !== 'bat') {
+    if (G.md.boom && Math.random() < 0.18) e.bomb = true;
+    if (G.md.gold && Math.random() < 0.12) { e.gold = true; e.hp = e.maxHp = e.hp * 1.4; e.xp *= 2; }
+  }
   G.enemies.push(e);
   return e;
 }
@@ -830,6 +875,18 @@ function killEnemy(e) {
     for (const o of G.enemies.slice()) if (!o.dead && !o.ghost && o !== e && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 < (70 + o.r) ** 2) hitEnemy(o, 2 * G.p.damage, 0, 0, false);
     G.inBlast = false;
   }
+  if (e.bomb) {
+    G.blasts.push({ x: e.x, y: e.y, max: 66, r: 0, life: 0.3, maxLife: 0.3, c: '#ff9f45' });
+    burst(e.x, e.y, '#ff9f45', 12, 200, 0.4); sfx('nova');
+    const pp = G.p;
+    if (Math.hypot(pp.x - e.x, pp.y - e.y) < 66 + pp.r && pp.invuln <= 0 && pp.dashT <= 0) hurt(11 * dmgScale(false));
+  }
+  if (e.gold) {
+    G.bonusCoins += 3 + Math.floor(G.t / 40); G.goldKills++;
+    burst(e.x, e.y, '#ffd166', 12, 180, 0.5); floatText(e.x, e.y - 20, '+искры', COL.gold, 14);
+    if (G.goldKills >= 15) unlock('gold3');
+  }
+  if (e.tox > 0 && rk(G.p, 'toxin') >= 3 && G.clouds.length < 12 && Math.random() < 0.35) addCloud(e.x, e.y, 0.55, G.p.damage * rankMul(G.p, 'toxin'));
   if (G.p.vamp && G.kills % G.p.vamp === 0 && G.p.hp > 0) G.p.hp = Math.min(G.p.maxHp, G.p.hp + 1);
   unlock('first');
   if (G.kills >= 300) unlock('k300');
@@ -840,14 +897,14 @@ function killEnemy(e) {
     unlock('boss');
     if (G.mid === 'rush') { G.p.hp = Math.min(G.p.maxHp, G.p.hp + G.p.maxHp * 0.3); if (G.bossKills >= 10) win(); }
     if (e.titan) win();
-    G.gems.push({ x: e.x + 24, y: e.y, v: 20, kind: 'heal', pull: false, gone: false });
+    if (!G.md.noheal) G.gems.push({ x: e.x + 24, y: e.y, v: 20, kind: 'heal', pull: false, gone: false });
     G.gems.push({ x: e.x - 24, y: e.y, v: 0, kind: 'magnet', pull: false, gone: false });
     G.shake = 16;
     G.banner = { text: 'БОСС ПОВЕРЖЕН!', t: 2 };
     buzz([40, 30, 40]);
   } else {
     const r = Math.random() / (G.p.luck * (G.mid === 'glass' ? 2 : 1));
-    if (r < 0.04) G.gems.push({ x: e.x, y: e.y, v: 20, kind: 'heal', pull: false, gone: false });
+    if (r < 0.04) { if (!G.md.noheal) G.gems.push({ x: e.x, y: e.y, v: 20, kind: 'heal', pull: false, gone: false }); }
     else if (r < 0.052) G.gems.push({ x: e.x, y: e.y, v: 0, kind: 'magnet', pull: false, gone: false });
     else if (r < 0.062) G.gems.push({ x: e.x, y: e.y, v: 0, kind: 'bomb', pull: false, gone: false });
   }
@@ -1022,6 +1079,112 @@ function updateWeapons2(dt) {
     } else t.cd = 0.15;
   }
   G.towers = G.towers.filter(t => t.life > 0);
+  p.damage = _base;
+}
+
+function addCloud(x, y, scale, dmgBase) {
+  const p = G.p, w = p.w.toxin || 1, ev = p.evo.toxin, XR = rk(p, 'toxin');
+  const life = (4 + 0.3 * w) * (ev ? 1.3 : 1) * (scale < 1 ? 0.6 : 1);
+  G.clouds.push({ x, y, r: (70 + 8 * w) * (ev ? 1.35 : 1) * (1 + 0.1 * Math.min(2, XR)) * scale, life, max: life, tick: 0.2,
+                  dmg: 1.1 * dmgBase * (1 + 0.12 * w) * (ev ? 1.6 : 1) });
+}
+function updateWeapons3(dt) {
+  const p = G.p, w = p.w, _base = p.damage;
+  const live = e => !e.dead && !e.ghost;
+  for (const e of G.enemies) if (e.tox > 0) e.tox -= dt;
+  // метеориты
+  p.damage = _base * rankMul(p, 'meteor');
+  if (w.meteor > 0) {
+    const ev = p.evo.meteor, MR = rk(p, 'meteor');
+    p.meteorT -= dt;
+    if (p.meteorT <= 0) {
+      const tg = G.enemies.filter(e => live(e) && e.x > -10 && e.x < W + 10 && e.y > -10 && e.y < H + 10 && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 < 460 * 460);
+      if (tg.length) {
+        const cnt = [0, 1, 2, 2, 3, 3][w.meteor] + (ev ? 2 : 0) + [0, 1, 2, 2][MR], d0 = MR >= 3 ? 0.55 : 0.85;
+        for (let i = 0; i < cnt; i++) {
+          const t = tg[Math.floor(Math.random() * tg.length)];
+          G.strikes.push({ x: t.x + rand(-20, 20), y: t.y + rand(-20, 20), t: d0 + i * 0.12, d: d0 + i * 0.12,
+            r: (62 + 6 * w.meteor) * (ev ? 1.3 : 1) * (1 + 0.1 * Math.min(2, MR)), dmg: 4.2 * p.damage * (1 + 0.12 * w.meteor) * (ev ? 1.5 : 1), fire: MR >= 3 });
+        }
+        p.meteorT = [0, 5.2, 4.6, 4.0, 3.5, 3.0][w.meteor] * (ev ? 0.85 : 1);
+      } else p.meteorT = 0.4;
+    }
+  }
+  for (const st of G.strikes) {
+    st.t -= dt;
+    if (st.t <= 0 && !st.done) {
+      st.done = true;
+      G.blasts.push({ x: st.x, y: st.y, max: st.r, r: 0, life: 0.35, maxLife: 0.35, c: '#ffb36b' });
+      burst(st.x, st.y, '#ffb36b', 16, 230, 0.5); G.shake = Math.max(G.shake, 4); sfx('nova');
+      for (const e of G.enemies.slice()) {
+        if (!live(e)) continue;
+        const dx = e.x - st.x, dy = e.y - st.y, d = Math.hypot(dx, dy) || 1;
+        if (d < st.r + e.r) hitEnemy(e, st.dmg, dx / d * 3, dy / d * 3, true);
+      }
+      if (st.fire) G.fires.push({ x: st.x, y: st.y, r: st.r * 0.55, life: 2.4, max: 2.4 });
+    }
+  }
+  G.strikes = G.strikes.filter(st => !st.done);
+  // лунный серп
+  p.damage = _base * rankMul(p, 'scythe');
+  if (w.scythe > 0) {
+    const ev = p.evo.scythe, SR = rk(p, 'scythe');
+    p.scytheT -= dt;
+    if (p.scytheT <= 0) {
+      let tg = null, bd = Infinity;
+      for (const e of G.enemies) { if (!live(e)) continue; const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2; if (d2 < bd) { bd = d2; tg = e; } }
+      const reach = (95 + 10 * w.scythe) * (ev ? 1.3 : 1) * (1 + 0.15 * Math.min(2, SR));
+      if (tg && bd < (reach + tg.r + 50) ** 2) {
+        const a = Math.atan2(tg.y - p.y, tg.x - p.x), half = ev ? 2.3 : 0.95 + 0.15 * Math.min(2, SR);
+        const dmg = 3.2 * p.damage * (1 + 0.12 * w.scythe) * (ev ? 1.5 : 1);
+        G.slashes.push({ a, half, reach, dmg, wait: 0, t: 0, dur: 0.22 });
+        if (SR >= 3) G.slashes.push({ a: a + Math.PI, half, reach, dmg: dmg * 0.8, wait: 0.2, t: 0, dur: 0.22 });
+        p.scytheT = [0, 2.4, 2.1, 1.8, 1.5, 1.2][w.scythe] * (ev ? 0.75 : 1) * (SR >= 2 ? 0.85 : 1);
+      } else p.scytheT = 0.25;
+    }
+  }
+  for (const sl of G.slashes) {
+    if (sl.wait > 0) { sl.wait -= dt; continue; }
+    if (!sl.done) {
+      sl.done = true; sfx('hit'); G.shake = Math.max(G.shake, 2);
+      for (const e of G.enemies.slice()) {
+        if (!live(e)) continue;
+        const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+        if (d > sl.reach + e.r) continue;
+        let da = Math.atan2(dy, dx) - sl.a; da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(da) <= sl.half || d < e.r + 22) hitEnemy(e, sl.dmg, dx / d * 4, dy / d * 4, true);
+      }
+    }
+    sl.t += dt;
+  }
+  G.slashes = G.slashes.filter(sl => sl.wait > 0 || sl.t < sl.dur);
+  // токсичные флаконы
+  p.damage = _base * rankMul(p, 'toxin');
+  const tb = p.damage;
+  if (w.toxin > 0) {
+    const ev = p.evo.toxin, XR = rk(p, 'toxin');
+    p.toxT -= dt;
+    if (p.toxT <= 0) {
+      const near = G.enemies.filter(e => live(e) && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 < 400 * 400);
+      if (near.length) {
+        const cnt = 1 + (w.toxin >= 4 ? 1 : 0) + (ev ? 1 : 0) + (XR >= 2 ? 1 : 0);
+        const picks = near.map(e => ({ e, n: near.reduce((a, o) => a + ((o.x - e.x) ** 2 + (o.y - e.y) ** 2 < 8100 ? 1 : 0), 0) })).sort((a, b) => b.n - a.n);
+        for (let i = 0; i < cnt; i++) { const t = picks[Math.min(i * 2, picks.length - 1)].e; addCloud(t.x + rand(-10, 10), t.y + rand(-10, 10), 1, tb); }
+        p.toxT = [0, 5, 4.5, 4, 3.5, 3][w.toxin] * (ev ? 0.85 : 1); sfx('shoot');
+      } else p.toxT = 0.4;
+    }
+  }
+  for (const c of G.clouds) {
+    c.life -= dt; c.tick -= dt;
+    if (c.tick <= 0) {
+      c.tick = 0.45;
+      for (const e of G.enemies.slice()) {
+        if (!live(e)) continue;
+        if ((e.x - c.x) ** 2 + (e.y - c.y) ** 2 < (c.r + e.r) ** 2) { e.tox = 0.7; hitEnemy(e, c.dmg, 0, 0, false); }
+      }
+    }
+  }
+  G.clouds = G.clouds.filter(c => c.life > 0);
   p.damage = _base;
 }
 
@@ -1330,7 +1493,7 @@ function updateWeapons(dt) {
 /* ───────────── настройки, справочник, пауза ───────────── */
 const WNAMES = { orbit: 'Клинки', lightning: 'Молния', nova: 'Волна', shield: 'Щит', drone: 'Дрон',
                  boomerang: 'Бумеранг', fire: 'Огонь', mine: 'Мины', laser: 'Лазер', hole: 'Дыра',
-                 spear: 'Копья', frost: 'Мороз', missile: 'Ракеты', tesla: 'Тесла' };
+                 spear: 'Копья', frost: 'Мороз', missile: 'Ракеты', tesla: 'Тесла', meteor: 'Метеориты', scythe: 'Серп', toxin: 'Токсин' };
 let armReset = -99, armRefund = -99;
 function toast(msg) { if (G && G.toasts) G.toasts.push({ s: msg, t: 2.6 }); }
 function backFromSub() {
@@ -1435,7 +1598,8 @@ function pickMode(i) {
 
 /* ───────────── события ───────────── */
 function runEvent() {
-  const opts = ['bats', 'goblin'];
+  const opts = ['bats', 'goblin', 'treasure'];
+  if (G.t > 60) opts.push('rain');
   if (G.t > 100) opts.push('ring', 'ring');
   const k = opts[Math.floor(Math.random() * opts.length)], p = G.p;
   if (k === 'bats') {
@@ -1448,6 +1612,12 @@ function runEvent() {
       else spawnEnemy('bat', o, f * H);
     }
     G.banner = { text: 'НАЛЁТ СТАИ!', t: 2 };
+  } else if (k === 'treasure') {
+    for (let i = 0; i < 4; i++) spawnEnemy('goblin');
+    G.banner = { text: 'СОКРОВИЩА! Лови гоблинов', t: 2.2 };
+  } else if (k === 'rain') {
+    for (let i = 0; i < 9; i++) G.meteors.push({ x: rand(50, W - 50), y: rand(50, H - 50), t: 1.4 + i * 0.28 });
+    G.banner = { text: 'МЕТЕОРИТНЫЙ ДОЖДЬ!', t: 2 };
   } else if (k === 'ring') {
     const cnt = 22;
     for (let i = 0; i < cnt; i++) {
@@ -1518,6 +1688,8 @@ function update(dt) {
       case 'Пламя': G.parts.push({ x: px, y: py, vx: rand(-15, 15), vy: rand(-70, -30), life: 0.45, max: 0.45, c: Math.random() < 0.5 ? '#ff7a1f' : '#ffd166', r: 4 }); break;
       case 'Звёздная пыль': G.parts.push({ x: px + rand(-8, 8), y: py + rand(-8, 8), vx: rand(-20, 20), vy: rand(-20, 20), life: 0.7, max: 0.7, c: '#ffffff', r: 1.8 }); break;
       case 'Неон-линия': G.parts.push({ x: px, y: py, vx: 0, vy: 0, life: 0.6, max: 0.6, c: sc, r: 3 }); break;
+      case 'Ледяная крошка': G.parts.push({ x: px + rand(-6, 6), y: py, vx: rand(-15, 15), vy: rand(10, 50), life: 0.6, max: 0.6, c: Math.random() < 0.5 ? '#bff3ff' : '#ffffff', r: 2.4 }); break;
+      case 'Конфетти': G.parts.push({ x: px + rand(-6, 6), y: py + rand(-6, 6), vx: rand(-50, 50), vy: rand(-50, 20), life: 0.7, max: 0.7, c: 'hsl(' + Math.floor(Math.random() * 360) + ',100%,65%)', r: 2.6 }); break;
     }
   }
 
@@ -1621,7 +1793,7 @@ function update(dt) {
     if (e.dead) continue;
     const dxp = p.x - e.x, dyp = p.y - e.y, d = Math.hypot(dxp, dyp) || 1;
     const ux = dxp / d, uy = dyp / d;
-    let s = e.speed * speedMul * (e.frost > 0 ? Math.min(1, (rk(p, 'frost') >= 3 ? 0.12 : p.evo.frost ? 0.25 : 0.55) * (e.type === 'boss' ? 1.5 : 1)) : 1), mx = ux, my = uy;
+    let s = e.speed * speedMul * (e.frost > 0 ? Math.min(1, (rk(p, 'frost') >= 3 ? 0.12 : p.evo.frost ? 0.25 : 0.55) * (e.type === 'boss' ? 1.5 : 1)) : 1) * (e.tox > 0 ? 0.78 : 1), mx = ux, my = uy;
     e.flash = Math.max(0, e.flash - dt);
     e.orbCd = Math.max(0, e.orbCd - dt);
 
@@ -1736,6 +1908,7 @@ function update(dt) {
 
   updateWeapons(dt);
   updateWeapons2(dt);
+  updateWeapons3(dt);
   G.ebullets = G.ebullets.filter(b => b.life > 0);
 
   // пули игрока
@@ -2506,6 +2679,9 @@ function drawEnemy(e) {
   }
   ctx.globalAlpha = 1;
   if (e.frost > 0) { ctx.globalAlpha = 0.38; disc(x, y, r + 2, '#bff3ff'); ctx.globalAlpha = 1; }
+  if (e.tox > 0) { ctx.globalAlpha = 0.3; disc(x, y, r + 2, '#8dff5a'); ctx.globalAlpha = 1; }
+  if (e.bomb) { const bk = 0.5 + 0.5 * Math.sin(G.t * 8); ctx.globalAlpha = 0.5 + 0.4 * bk; disc(x, y, r + 4 + bk * 2, null, '#ff7a1f', 2.5); ctx.globalAlpha = 1; }
+  if (e.gold) disc(x, y, r + 3, null, '#ffd166', 2.5);
   if (e.elite) disc(x, y, r + 7, null, COL.gold, 2.5);
   if (e.hp < e.maxHp && (r > 15 || e.elite) && e.type !== 'boss') {
     const w = r * 2, bx = x - r, by = y - r - 12;
@@ -2520,6 +2696,20 @@ function drawWorld() {
     const k = f.life / f.max;
     ctx.globalAlpha = clamp(k * 1.4, 0, 0.55); disc(f.x, f.y, f.r * (0.7 + 0.3 * k), '#ff7a1f');
     ctx.globalAlpha = clamp(k, 0, 0.5); disc(f.x, f.y, f.r * 0.5, '#ffd166');
+  }
+  ctx.globalAlpha = 1;
+  for (const c of G.clouds) {
+    const k = clamp(c.life / c.max, 0, 1);
+    ctx.globalAlpha = clamp(k * 1.3, 0, 0.32); disc(c.x, c.y, c.r, '#6bff4a');
+    ctx.globalAlpha = clamp(k * 1.3, 0, 0.5); disc(c.x, c.y, c.r, null, '#a8ff80', 2);
+    for (let i = 0; i < 4; i++) { const aa = G.t * 1.2 + i * 1.57, rr = c.r * (0.3 + 0.12 * i); ctx.globalAlpha = clamp(k, 0, 0.5); disc(c.x + Math.cos(aa) * rr, c.y + Math.sin(aa * 1.3) * rr * 0.7, 5 + i, '#c9ffa8'); }
+  }
+  for (const st of G.strikes) {
+    const k = clamp(1 - st.t / st.d, 0, 1);
+    ctx.globalAlpha = 1;
+    disc(st.x, st.y, st.r, 'rgba(255,150,70,0.10)', 'rgba(255,179,107,0.8)', 2);
+    disc(st.x, st.y, st.r * k, 'rgba(255,150,70,0.28)');
+    ctx.globalAlpha = 0.9; disc(st.x + (1 - k) * 90, st.y - (1 - k) * 260, 7, '#ffd166', '#ff7a1f', 2);
   }
   ctx.globalAlpha = 1;
   for (const h of G.holes) {
@@ -2638,6 +2828,16 @@ function drawWorld() {
     star(b.x, b.y, 8, G.t * 6 + b.x * 0.05, '#ffffff', '#ff2d6f');
   }
   for (const e of G.enemies) drawEnemy(e);
+  for (const sl of G.slashes) {
+    if (sl.wait > 0) continue;
+    const k = clamp(1 - sl.t / sl.dur, 0, 1), cx = G.p.x, cy = G.p.y;
+    ctx.globalAlpha = 0.85 * k;
+    ctx.beginPath(); ctx.arc(cx, cy, sl.reach, sl.a - sl.half, sl.a + sl.half);
+    ctx.arc(cx, cy, sl.reach * (0.55 + 0.25 * (1 - k)), sl.a + sl.half, sl.a - sl.half, true); ctx.closePath();
+    ctx.fillStyle = 'rgba(185,196,255,0.55)'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#e8ecff'; ctx.beginPath(); ctx.arc(cx, cy, sl.reach, sl.a - sl.half, sl.a + sl.half); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   for (const bl of G.blasts) {
     ctx.globalAlpha = clamp(bl.life / bl.maxLife, 0, 1) * 0.8;
     disc(bl.x, bl.y, bl.r, 'rgba(255,90,31,0.25)', bl.c || '#ff5a1f', 4);
@@ -2753,6 +2953,8 @@ function drawHud() {
     const left = Math.max(0, 600 - G.t);
     hline(G.titan ? 'ФИНАЛ: победи титана' : 'До титана ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'), '#ffd166');
   }
+  if (G.mid === 'gold') hline('Золотых убито: ' + G.goldKills, '#ffd166');
+  if (G.mid === 'hardcore') hline('ХАРДКОР: лечения нет', '#ff4d4d');
   if (G.mid === 'sprint') { const lf = Math.max(0, 300 - G.t); hline('Осталось ' + Math.floor(lf / 60) + ':' + String(Math.floor(lf % 60)).padStart(2, '0'), '#ffe14d'); }
   if (G.bliz) hline('МЕТЕЛЬ', '#9fe8ff');
   if (G.mid === 'chaos') G.muts.forEach(m => hline(m.name, COL.violet));
