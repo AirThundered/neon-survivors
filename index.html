@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v9.2';
+const VERSION_LABEL = 'v9.3';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -109,7 +109,10 @@ const TUNE = {
 const DIFF = [
   { name: 'Лёгкая',  hp: 0.8, dmg: 0.8, coin: 0.7, c: COL.green, bg: 'rgba(92,255,157,0.16)' },
   { name: 'Обычная', hp: 1,   dmg: 1,   coin: 1,   c: COL.cyan,  bg: 'rgba(125,249,255,0.16)' },
-  { name: 'Тяжёлая', hp: 1.4, dmg: 1.3, coin: 1.6, c: COL.pink,  bg: 'rgba(255,77,109,0.18)' }
+  { name: 'Тяжёлая', hp: 1.4, dmg: 1.3, coin: 1.6, c: COL.pink,  bg: 'rgba(255,77,109,0.18)' },
+  { name: 'Кошмар',  hp: 2.0, dmg: 1.7, coin: 2.5, spd: 1.05, c: '#ff8a3d', bg: 'rgba(255,138,61,0.18)' },
+  { name: 'Ад',      hp: 3.0, dmg: 2.3, coin: 4,   spd: 1.10, c: '#ff3b3b', bg: 'rgba(255,59,59,0.20)' },
+  { name: 'Бездна',  hp: 4.5, dmg: 3.0, coin: 7,   spd: 1.15, c: '#b46bff', bg: 'rgba(180,107,255,0.20)' }
 ];
 /* режимы: у каждого свои правила */
 const MODES = [
@@ -384,7 +387,8 @@ const ACH = [
   { id: 'chests', name: 'Кладоискатель', desc: 'Открой 3 сундука за забег', c: 30 },
   { id: 'goblin', name: 'Золотая лихорадка', desc: 'Поймай золотого гоблина', c: 40 },
   { id: 'lvl30', name: 'Мастер', desc: 'Достигни 30 уровня', c: 60 },
-  { id: 'hard5', name: 'Закалка', desc: 'Продержись 5 минут на «Тяжёлой»', c: 120 },
+  { id: 'hard5', name: 'Закалка', desc: 'Продержись 5 минут на «Тяжёлой» или выше', c: 120 },
+  { id: 'nm5', name: 'Кошмарный сон', desc: 'Продержись 5 минут на «Кошмаре» или выше', c: 250 },
   { id: 'win_rush', name: 'Босс-рашер', desc: 'Победи в режиме «Босс-раш»', c: 150 },
   { id: 'win_marathon', name: 'Покоритель титана', desc: 'Победи титана в «Марафоне»', c: 200 },
   { id: 'chaos5', name: 'Любитель хаоса', desc: 'Продержись 5 минут в «Хаосе»', c: 80 },
@@ -435,7 +439,7 @@ let M = (() => {
     trail: clamp(m.trail | 0, 0, TRAILS.length - 1), trails: TRAILS.map((_, i) => i === 0 || !!(m.trails && m.trails[i])),
     arena: clamp(m.arena | 0, 0, ARENAS.length - 1), arenas: ARENAS.map((_, i) => i === 0 || !!(m.arenas && m.arenas[i])),
     bullet: clamp(m.bullet | 0, 0, BULLETS.length - 1), bullets: BULLETS.map((_, i) => i === 0 || !!(m.bullets && m.bullets[i])),
-    diff: m.diff === undefined ? 1 : clamp(m.diff | 0, 0, 2),
+    diff: m.diff === undefined ? 1 : clamp(m.diff | 0, 0, 5),
     ach: Object.assign({}, m.ach || {}),
     evos: Object.assign({}, m.evos || {}),
     mode: clamp(m.mode | 0, 0, MODES.length - 1),
@@ -453,7 +457,7 @@ if (!M.bullets[M.bullet]) M.bullet = 0;
 if (!M.modes[M.mode]) M.mode = 0;
 let soundOn = store.get('ns_sound', '1') !== '0';
 let showNums = store.get('ns_nums', '1') !== '0';
-const S = Object.assign({ vib: 1, shake: 1, lefty: 0, joy: 1, fps: 0, vol: 2, fx: 0, auto: 1 }, (() => {
+const S = Object.assign({ vib: 1, shake: 1, lefty: 0, joy: 1, fps: 0, vol: 2, fx: 0, auto: 1, bat: 0 }, (() => {
   try { return JSON.parse(store.get('ns_settings', '{}')) || {}; } catch (e) { return {}; }
 })());
 function saveS() { store.set('ns_settings', JSON.stringify(S)); }
@@ -532,7 +536,7 @@ function resize() {
   W = portrait ? BASE : long;
   H = portrait ? long : BASE;
   scale = Math.min(vw / W, vh / H);
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dpr = Math.min(window.devicePixelRatio || 1, S.bat ? 1 : 2);
   cv.style.width = Math.floor(W * scale) + 'px';
   cv.style.height = Math.floor(H * scale) + 'px';
   cv.width = Math.round(W * scale * dpr);
@@ -664,7 +668,7 @@ function unlock(id) {
 }
 function checkAch() {
   const p = G.p;
-  if (G.t >= 300) { unlock('t5'); if (M.diff === 2) unlock('hard5'); }
+  if (G.t >= 300) { unlock('t5'); if (M.diff >= 2) unlock('hard5'); if (M.diff >= 3) unlock('nm5'); }
   if (G.t >= 600) unlock('t10');
   if (G.level >= 30) unlock('lvl30');
   if (G.mid === 'chaos' && G.t >= 300) unlock('chaos5');
@@ -740,6 +744,7 @@ function spawnEnemy(kind, x, y) {
   const e = { type: kind, x, y, r: b.r, speed: b.speed, hp, maxHp: hp, dmg: b.dmg * dmgScale(kind === 'boss'), xp: b.xp, color: b.color,
               flash: 0, cd: 0, st: 'walk', dx: 0, dy: 0, orbCd: 0, dead: false, pat: 0, ang: 0 };
   if (G.md.size && kind !== 'boss') e.r *= G.md.size;
+  if (dm.spd && kind !== 'boss') e.speed *= dm.spd;
   if (kind === 'shooter') e.cd = rand(0.8, 2);
   if (kind === 'charger') e.cd = rand(1.2, 2.4);
   if (kind === 'ghost') e.cd = rand(1, 2.5);
@@ -1385,6 +1390,7 @@ const SET_ROWS = [
   { name: 'Размер джойстика', desc: 'Дальность хода пальца', val: () => ['малый', 'средний', 'большой'][S.joy], act: () => { S.joy = (S.joy + 1) % 3; applySettings(); saveS(); sfx('click'); } },
   { name: 'Счётчик FPS', desc: 'Показывать кадры в секунду', val: () => onOff(S.fps), act: () => { S.fps = S.fps ? 0 : 1; saveS(); sfx('click'); } },
   { name: 'Эффекты', desc: 'Лёгкие: меньше частиц, плавнее на слабых телефонах', val: () => (S.fx ? 'лёгкие' : 'полные'), act: () => { S.fx = S.fx ? 0 : 1; saveS(); sfx('click'); } },
+  { name: 'Экономия батареи', desc: '30 кадров/с и меньше разрешение: телефон меньше греется', val: () => onOff(S.bat), act: () => { S.bat = S.bat ? 0 : 1; saveS(); resize(); sfx('click'); } },
   { name: 'Автопауза', desc: 'Ставить игру на паузу при сворачивании', val: () => onOff(S.auto), act: () => { S.auto = S.auto ? 0 : 1; saveS(); sfx('click'); } },
   { name: 'Копировать сохранение', desc: 'Код для переноса на другое устройство', val: () => 'код', cmd: true, act: () => copySave() },
   { name: 'Загрузить сохранение', desc: 'Вставить код с другого устройства', val: () => 'ввод', cmd: true, act: () => loadSave() },
@@ -3137,11 +3143,17 @@ function draw() {
 
 /* ───────────── главный цикл ───────────── */
 let last = performance.now();
+let lowT = 0;
 function frame(now) {
+  if (S.bat && now - last < 28) { requestAnimationFrame(frame); return; }
   const raw = (now - last) / 1000;
   if (raw > 0) fpsAvg = fpsAvg * 0.92 + Math.min(240, 1 / raw) * 0.08;
   const dt = clamp(raw, 0, 0.05);
   last = now;
+  if (G.state === 'play' && !S.bat && !S.fx) {
+    lowT = fpsAvg < 38 ? lowT + dt : Math.max(0, lowT - dt);
+    if (lowT > 6) { S.fx = 1; lowT = 0; toast && toast('Слабый FPS: включены лёгкие эффекты'); }
+  }
   uiTime += dt;
   G.lockT = Math.max(0, G.lockT - dt);
   if (G.state === 'play') update(dt);
