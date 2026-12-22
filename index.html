@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v11.0';
+const VERSION_LABEL = 'v11.1';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -159,7 +159,9 @@ const effT = () => G.t * G.md.time;
 const hasMut = id => G.muts.some(m => m.id === id);
 const hpScale = () => {
   const t = effT();
-  return (1 + t / TUNE.hpT + (t / TUNE.hpQ) ** 2) * Math.pow(TUNE.lateK, Math.max(0, t - TUNE.lateT) / 100) * (1 + 0.012 * Math.max(0, G.level - 20));
+  const ref = 60 * (1 + t / 60) ** 2;
+  const ad = Math.min(60, Math.pow(Math.max(1, (G.dpsAvg || 0) / ref), 0.8 + 0.05 * Math.max(0, M.diff - 1)));
+  return (1 + t / TUNE.hpT + (t / TUNE.hpQ) ** 2) * Math.pow(TUNE.lateK, Math.max(0, t - TUNE.lateT + 30 * Math.max(0, M.diff - 1)) / 100) * (1 + 0.012 * Math.max(0, G.level - 20)) * ad;
 };
 const dmgScale = boss => {
   const t = effT();
@@ -629,7 +631,7 @@ function newGame() {
     state: 'menu',                 // menu / shop / ach / play / pause / levelup / dead
     p,
     enemies: [], bullets: [], ebullets: [], gems: [], parts: [], floats: [], bolts: [], rings: [], blades: [],
-    booms: [], fires: [], drones: [], missiles: [], towers: [], blasts: [], mines: [], holes: [], beams: [], toasts: [], dmgBy: {}, src: 'blaster', strikes: [], slashes: [], clouds: [], goldKills: 0,
+    booms: [], fires: [], drones: [], missiles: [], towers: [], blasts: [], mines: [], holes: [], beams: [], toasts: [], dmgBy: {}, dmgSum: 0, dmgPrev: 0, dpsT: 0, dpsAvg: 0, src: 'blaster', strikes: [], slashes: [], clouds: [], goldKills: 0,
     t: 0, kills: 0, level: 1, xp: 0, xpNeed: 6, pendingLv: (MODES[M.mode].id === 'rush' ? 3 : 0) + M.shop.head,
     spawnT: 1, nextBoss: MODES[M.mode].boss0, bossCount: 0, bossKills: 0, stage: 0, shake: 0, flash: 0,
     banner: { text: '', t: 0 }, choices: [], score: 0, newBest: false, lockT: 0,
@@ -876,7 +878,7 @@ function hitEnemy(e, dmg, kx, ky, canCrit) {
   if (p.eliteDmg && (e.elite || e.type === 'boss')) dmg *= 1 + p.eliteDmg;
   if (e.frost > 0 && rk(p, 'frost') >= 2) dmg *= 1.25;
   if (p.berserk) dmg *= 1 + 0.8 * (1 - p.hp / p.maxHp);
-  { const sk = G.src || 'blaster'; G.dmgBy[sk] = (G.dmgBy[sk] || 0) + Math.max(0, Math.min(dmg, e.hp)); }
+  { const sk = G.src || 'blaster', ef = Math.max(0, Math.min(dmg, e.hp)); G.dmgBy[sk] = (G.dmgBy[sk] || 0) + ef; G.dmgSum += ef; }
   e.hp -= dmg; e.flash = 0.08;
   const push = e.r < 30 ? 5 : 1;
   e.x += kx * push; e.y += ky * push;
@@ -1037,7 +1039,7 @@ function updateWeapons2(dt) {
       if (G.enemies.some(live)) {
         const cnt = Math.round([0, 1, 2, 2, 3, 4][w.missile] * (ev ? 1.5 : 1)) + Math.min(2, rk(p, 'missile'));
         for (let i = 0; i < cnt; i++) G.missiles.push({ x: p.x, y: p.y, a: rand(0, TAU), sp: 240, life: 3.2, tgt: null,
-          r: (52 + 5 * w.missile) * (ev ? 1.3 : 1) * (1 + 0.1 * Math.min(2, rk(p, 'missile'))), dmg: 2.5 * p.damage * (1 + 0.12 * w.missile) * (ev ? 1.4 : 1) });
+          r: (52 + 5 * w.missile) * (ev ? 1.3 : 1) * (1 + 0.1 * Math.min(2, rk(p, 'missile'))), dmg: 1.8 * p.damage * (1 + 0.12 * w.missile) * (ev ? 1.4 : 1) });
         sfx('shoot'); p.missT = [0, 3.0, 2.7, 2.4, 2.1, 1.9][w.missile];
       } else p.missT = 0.4;
     }
@@ -1439,8 +1441,8 @@ function updateWeapons(dt) {
     const len = 460 + 20 * w.laser, ca = Math.cos(b.a), sa = Math.sin(b.a), wid = 8 + w.laser + 2 * Math.min(2, rk(p, 'laser'));
     b.len = len;
     if (b.tick <= 0) {
-      b.tick = 0.1;
-      const ld = (2.4 + 0.4 * w.laser) * p.damage * (p.evo.laser ? 1.5 : 1) * (rk(p, 'laser') >= 3 ? 1.3 : 1);
+      b.tick = 0.2;
+      const ld = (2.2 + 0.4 * w.laser) * p.damage * (p.evo.laser ? 1.35 : 1) * (rk(p, 'laser') >= 3 ? 1.2 : 1);
       for (const e of G.enemies.slice()) {
         if (e.dead || e.ghost) continue;
         const rx = e.x - p.x, ry = e.y - p.y, pr = rx * ca + ry * sa;
@@ -1474,7 +1476,7 @@ function updateWeapons(dt) {
   }
   for (const h of G.holes) {
     h.life -= dt; h.tick -= dt;
-    const hd = (0.75 + 0.12 * w.hole) * p.damage * (p.evo.hole ? 1.5 : 1);
+    const hd = (0.55 + 0.1 * w.hole) * p.damage * (p.evo.hole ? 1.4 : 1);
     const doTick = h.tick <= 0;
     if (doTick) h.tick = 0.4;
     for (const e of G.enemies.slice()) {
@@ -1657,6 +1659,8 @@ function runEvent() {
 function update(dt) {
   const p = G.p;
   G.t += dt;
+  G.dpsT += dt;
+  if (G.dpsT >= 1) { const inst = (G.dmgSum - G.dmgPrev) / G.dpsT; G.dmgPrev = G.dmgSum; G.dpsT = 0; G.dpsAvg = G.dpsAvg * 0.88 + inst * 0.12; }
   G.flash = Math.max(0, G.flash - dt);
   if (p.regen > 0 && p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
 
