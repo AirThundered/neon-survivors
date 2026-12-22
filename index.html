@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v11.1';
+const VERSION_LABEL = 'v12.0';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -143,7 +143,11 @@ const MODES = [
   { id: 'boom', name: 'Бомбопад', desc: 'Часть врагов взрывается после смерти. Держи дистанцию. Искры ×1.5', cost: 900, c: '#ff9f45',
     hpMul: 1, xpMul: 1.3, spawnMul: 1, rateMul: 1, capMul: 1, evMul: 1, coin: 1.5, boss0: 45, bossEvery: 50, time: 1, boom: true },
   { id: 'gold', name: 'Золотая лихорадка', desc: 'Золотые враги дают искры прямо в забеге. Враги крепче', cost: 800, c: '#ffd166',
-    hpMul: 1.15, xpMul: 1, spawnMul: 1.1, rateMul: 1, capMul: 1, evMul: 0.8, coin: 1.1, boss0: 45, bossEvery: 50, time: 1, gold: true }
+    hpMul: 1.15, xpMul: 1, spawnMul: 1.1, rateMul: 1, capMul: 1, evMul: 0.8, coin: 1.1, boss0: 45, bossEvery: 50, time: 1, gold: true },
+  { id: 'tank', name: 'Бронированные', desc: 'Врагов мало, но они очень крепкие и крупные. Опыта ×1.8, искры ×1.4', cost: 1100, c: '#9fb4ff',
+    hpMul: 2.4, xpMul: 1.8, spawnMul: 0.45, rateMul: 1, capMul: 0.6, evMul: 1, coin: 1.4, boss0: 50, bossEvery: 55, time: 1, size: 1.25 },
+  { id: 'swarm', name: 'Рой', desc: 'Тысячи мелких слабых врагов. Искры ×1.3', cost: 1000, c: '#8dff9a',
+    hpMul: 0.55, xpMul: 0.8, spawnMul: 2.4, rateMul: 1, capMul: 2, evMul: 1, coin: 1.3, boss0: 50, bossEvery: 55, time: 1, size: 0.75, dmgMul: 0.7 }
 ];
 const MUTS = [
   { id: 'sprint',  name: 'Спринт',         desc: 'Враги быстрее на 25%' },
@@ -157,15 +161,18 @@ const MUTS = [
 ];
 const effT = () => G.t * G.md.time;
 const hasMut = id => G.muts.some(m => m.id === id);
+const ENRAGE = [1500, 1380, 1260, 1140, 1020, 900];
+const enrageT = () => ENRAGE[M.diff] || 1260;
+const enrageK = (t, base) => Math.pow(base, Math.max(0, t - enrageT()) / 60);
 const hpScale = () => {
   const t = effT();
   const ref = 60 * (1 + t / 60) ** 2;
   const ad = Math.min(60, Math.pow(Math.max(1, (G.dpsAvg || 0) / ref), 0.8 + 0.05 * Math.max(0, M.diff - 1)));
-  return (1 + t / TUNE.hpT + (t / TUNE.hpQ) ** 2) * Math.pow(TUNE.lateK, Math.max(0, t - TUNE.lateT + 30 * Math.max(0, M.diff - 1)) / 100) * (1 + 0.012 * Math.max(0, G.level - 20)) * ad;
+  return (1 + t / TUNE.hpT + (t / TUNE.hpQ) ** 2) * Math.pow(TUNE.lateK, Math.max(0, t - TUNE.lateT + 30 * Math.max(0, M.diff - 1)) / 100) * (1 + 0.012 * Math.max(0, G.level - 20)) * ad * enrageK(t, 1.5);
 };
 const dmgScale = boss => {
   const t = effT();
-  return (boss ? 1 + t / TUNE.bossDmgT : 1 + t / TUNE.dmgT + (t / 900) ** 2) * DIFF[M.diff].dmg * (G.md.id === 'glass' ? 2 : 1) * (G.md.dmgMul || 1) * (1 + 0.006 * Math.max(0, G.level - 30));
+  return (boss ? 1 + t / TUNE.bossDmgT : 1 + t / TUNE.dmgT + (t / 900) ** 2) * DIFF[M.diff].dmg * (G.md.id === 'glass' ? 2 : 1) * (G.md.dmgMul || 1) * (1 + 0.006 * Math.max(0, G.level - 30)) * enrageK(t, 1.3);
 };
 
 /* ───────────── герои и магазин ───────────── */
@@ -197,7 +204,11 @@ const HEROES = [
   { name: 'Звездочёт', desc: 'Метеориты на старте, опыта на 10% больше, сильный магнит', cost: 2600, color: '#ffb36b',
     init: p => { p.w.meteor = 1; p.xpMul += 0.1; p.magnet *= 1.3; } },
   { name: 'Жнец', desc: 'Лунный серп на старте, скорость +8%, крит +6%', cost: 2800, color: '#b9c4ff',
-    init: p => { p.w.scythe = 1; p.speed *= 1.08; p.crit += 0.06; } }
+    init: p => { p.w.scythe = 1; p.speed *= 1.08; p.crit += 0.06; } },
+  { name: 'Стрелок', desc: 'Дробовик на старте, шанс крита +8%, стреляет чаще', cost: 3000, color: '#ffd27a',
+    init: p => { p.w.shotgun = 1; p.crit += 0.08; p.fireDelay *= 0.9; } },
+  { name: 'Шаман', desc: 'Тотем на старте, регенерация +0.8/с, сильный магнит', cost: 3200, color: '#ffcf5a',
+    init: p => { p.w.totem = 1; p.regen += 0.8; p.magnet *= 1.2; } }
 ];
 const SHOP = [
   { id: 'hp',  tab: 0, name: 'Здоровье',  desc: '+10 макс. HP за уровень' },
@@ -248,7 +259,7 @@ const TRAILS = [
   { name: 'Ледяная крошка', desc: 'Голубые льдинки', cost: 900 },
   { name: 'Конфетти', desc: 'Праздничные разноцветные искры', cost: 1400 }
 ];
-const TABS = ['Тело', 'Бой', 'Запас', 'Скины', 'Следы', 'Арена', 'Пули'];
+const TABS = ['Тело', 'Бой', 'Запас', 'Следы', 'Пули'];
 const ARENAS = [
   { name: 'Классика', desc: 'Цвет меняется по зонам', cost: 0, bg: null },
   { name: 'Синтвейв', desc: 'Пурпур и розовая сетка', cost: 600, bg: '#14061f', grid: '#4a1a6e' },
@@ -319,6 +330,8 @@ const UPGRADES = [
   weaponUp('spear', 'Копья', 'Метает копья в ближайших врагов, они пробивают насквозь', 'Больше копий, быстрее и сильнее', 5),
   weaponUp('frost', 'Морозная аура', 'Ледяное поле вокруг тебя замедляет и ранит врагов', 'Шире, холоднее и сильнее', 5),
   weaponUp('missile', 'Ракеты', 'Самонаводящиеся ракеты взрываются при ударе', 'Больше ракет, шире взрыв', 5),
+  weaponUp('shotgun', 'Дробовик', 'Залп дроби веером по ближайшему врагу', 'Больше дроби, чаще залпы', 5),
+  weaponUp('totem', 'Тотем', 'Ставит тотем: враги рядом получают урон и замедляются', 'Шире, дольше и сильнее', 5),
   weaponUp('meteor', 'Метеориты', 'С неба падают метеориты на врагов вокруг', 'Больше метеоритов, шире и сильнее взрыв', 5),
   weaponUp('scythe', 'Лунный серп', 'Широкий удар серпом по ближайшему врагу', 'Шире, дальше и чаще', 5),
   weaponUp('toxin', 'Токсичный флакон', 'Бросает флакон: ядовитое облако ранит и замедляет врагов', 'Больше облаков, шире и дольше', 5),
@@ -379,6 +392,8 @@ const EVOS = [
   { id: 'frost', w: 'frost', wmax: 5, need: 'Крепкая броня', title: 'Абсолютный ноль', desc: 'Аура шире на 35%, враги почти замирают, урон +60%' },
   { id: 'missile', w: 'missile', wmax: 5, need: 'Критическая сила', title: 'Кассетный залп', desc: 'Вдвое больше ракет, взрывы шире, урон +50%' },
   { id: 'tesla', w: 'tesla', wmax: 5, need: 'Реген-модуль', title: 'Грозовой купол', desc: '+1 башня, бьют по 2 целям, урон +50%' },
+  { id: 'shotgun', w: 'shotgun', wmax: 5, need: 'Мощные пули', title: 'Картечница', desc: '+4 дроби, пробивает врагов, урон +30%' },
+  { id: 'totem', w: 'totem', wmax: 5, need: 'Крепкая броня', title: 'Тотем бури', desc: 'Тотем бьёт молниями, шире и сильнее на 50%' },
   { id: 'meteor', w: 'meteor', wmax: 5, need: 'Жажда знаний', title: 'Звездопад', desc: '+2 метеорита, взрыв шире на 30%, урон +50%' },
   { id: 'scythe', w: 'scythe', wmax: 5, need: 'Меткий глаз', title: 'Лунное затмение', desc: 'Удар почти по кругу, на 25% чаще, урон +50%' },
   { id: 'toxin', w: 'toxin', wmax: 5, need: 'Золотая жила', title: 'Чума', desc: '+1 флакон, облака шире и дольше, урон +60%' }
@@ -401,6 +416,8 @@ const RANK_PERKS = {
   frost: ['Радиус ауры +12%', 'Замороженные получают на 25% больше урона', 'Почти полная заморозка, радиус +36%'],
   missile: ['+1 ракета', '+2 ракеты, взрыв шире', 'Ракеты раскалываются на кассеты'],
   tesla: ['+1 башня', '+2 башни, бьют дальше', 'Башни бьют сразу по 2 целям'],
+  shotgun: ['+2 дроби в залпе', 'Дробь пробивает врага, залпы чаще', '+4 дроби и сильная отдача'],
+  totem: ['Радиус +15%', 'Два тотема сразу', 'Лечит тебя в зоне и отталкивает врагов'],
   meteor: ['+1 метеорит', '+2 метеорита, взрыв шире', 'Падают быстрее и оставляют огонь'],
   scythe: ['Удар дальше на 15%', 'Шире и перезарядка −15%', 'Второй удар назад следом'],
   toxin: ['Облака шире', '+1 флакон', 'Отравленные враги оставляют облако при смерти']
@@ -458,6 +475,10 @@ const ACH = [
   { id: 'neoevo', name: 'Новая кровь', desc: 'Эволюционируй метеориты, серп или токсин', c: 100 },
   { id: 'hc3', name: 'Без права на ошибку', desc: '3 минуты в «Хардкоре»', c: 120 },
   { id: 'boom3', name: 'Сапёр', desc: '3 минуты в «Бомбопаде»', c: 100 },
+  { id: 'tank5', name: 'Пробиватель', desc: '5 минут в «Бронированных»', c: 120 },
+  { id: 'swarm5', name: 'Газонокосилка', desc: '5 минут в «Рое»', c: 120 },
+  { id: 'enr3', name: 'Пережить ярость', desc: 'Продержись 3 минуты после начала ярости', c: 300 },
+  { id: 'resume', name: 'Передышка', desc: 'Продолжи сохранённый забег', c: 50 },
   { id: 'gold3', name: 'Золотоискатель', desc: 'Убей 15 золотых врагов в «Золотой лихорадке»', c: 100 }
 ];
 const KIND_STYLE = {
@@ -471,6 +492,7 @@ const WEAPON_ICONS = [
   ['drone', '#9dff6b'], ['boomerang', '#c58bff'], ['fire', '#ff9f45'],
   ['mine', '#ffb347'], ['laser', '#ff5ad1'], ['hole', '#8a7dff'],
   ['spear', '#ffd166'], ['frost', '#9fe8ff'], ['missile', '#ff7a3d'], ['tesla', '#c4baff'],
+  ['shotgun', '#ffd27a'], ['totem', '#ffcf5a'],
   ['meteor', '#ffb36b'], ['scythe', '#b9c4ff'], ['toxin', '#8dff5a']
 ];
 
@@ -504,9 +526,20 @@ let M = (() => {
     mode: clamp(m.mode | 0, 0, MODES.length - 1),
     modes: MODES.map((_, i) => i === 0 || !!(m.modes && m.modes[i])),
     mbest: Object.assign({ classic: { score: Math.max(m.best | 0, legacy), time: +m.bestTime || 0 } }, m.mbest || {}),
-    stats: Object.assign({ runs: 0, kills: 0, time: 0, bosses: 0, lvl: 0 }, m.stats || {})
+    stats: Object.assign({ runs: 0, kills: 0, time: 0, bosses: 0, lvl: 0 }, m.stats || {}),
+    r12: !!m.r12
   };
 })();
+let refundNote = 0;
+if (!M.r12) {
+  let ref = 0;
+  SKINS.forEach((sk, i) => { if (i > 0 && M.skins[i]) ref += sk.cost; });
+  ARENAS.forEach((sk, i) => { if (i > 0 && M.arenas[i]) ref += sk.cost; });
+  M.coins += ref; refundNote = ref;
+  M.skin = 0; M.arena = 0; M.skins = SKINS.map((_, i) => i === 0); M.arenas = ARENAS.map((_, i) => i === 0);
+  M.r12 = true;
+  try { localStorage.setItem('ns_meta', JSON.stringify(M)); } catch (e) { /* ничего */ }
+}
 function saveMeta() { store.set('ns_meta', JSON.stringify(M)); }
 if (!M.heroes[M.hero]) M.hero = 0;
 if (!M.skins[M.skin]) M.skin = 0;
@@ -584,6 +617,7 @@ const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W = 960, H = BASE, scale = 1, dpr = 1;
 let G = null;                       // состояние игры
+let pendingToast = '';
 let uiTime = 0;                     // время для пульсаций интерфейса
 
 function resize() {
@@ -616,10 +650,10 @@ function newGame() {
     fireDelay: 0.32 * (1 - 0.03 * M.shop.rate), fireT: 0, shots: 1, pierce: 0, magnet: 100 * (1 + 0.15 * M.shop.mag),
     dashCdMax: 1.6 * (1 - 0.05 * M.shop.dash), dashCd: 0, dashT: 0, dashDir: [1, 0], face: [1, 0], invuln: 0, aim: 0,
     armor: 1 - 0.03 * M.shop.armor, crit: 0.05 + 0.02 * M.shop.crit, xpMul: 1 + 0.1 * M.shop.xp, cnt: { armor: 0, crit: 0, xp: 0, dmg: 0, hp: 0, reg: 0 },
-    w: { orbit: 0, lightning: 0, nova: 0, shield: 0, drone: 0, boomerang: 0, fire: 0, mine: 0, laser: 0, hole: 0, spear: 0, frost: 0, missile: 0, tesla: 0, meteor: 0, scythe: 0, toxin: 0 },
+    w: { orbit: 0, lightning: 0, nova: 0, shield: 0, drone: 0, boomerang: 0, fire: 0, mine: 0, laser: 0, hole: 0, spear: 0, frost: 0, missile: 0, tesla: 0, meteor: 0, scythe: 0, toxin: 0, shotgun: 0, totem: 0 },
     orbitA: 0, lightT: 1.2, novaT: 2.5, shield: false, shieldT: 0,
     droneA: 0, droneT: 0.5, boomT: 1.5, lastFx: -999, lastFy: -999,
-    mineT: 2, laserT: 3, holeT: 4, spearT: 1, missT: 1.5, teslaT: 2, meteorT: 2.5, scytheT: 1, toxT: 2, frostT: 0.5, frostR: 80, evo: {}, rank: {}, pick: {}, regen: 0.25 * M.shop.regen, luck: 1 + 0.1 * M.shop.luck
+    mineT: 2, laserT: 3, holeT: 4, spearT: 1, missT: 1.5, teslaT: 2, meteorT: 2.5, scytheT: 1, toxT: 2, shotT: 1, totemT: 1.5, frostT: 0.5, frostR: 80, evo: {}, rank: {}, pick: {}, regen: 0.25 * M.shop.regen, luck: 1 + 0.1 * M.shop.luck
   };
   HEROES[M.hero].init(p);
   if (MODES[M.mode].id === 'glass') {
@@ -631,7 +665,7 @@ function newGame() {
     state: 'menu',                 // menu / shop / ach / play / pause / levelup / dead
     p,
     enemies: [], bullets: [], ebullets: [], gems: [], parts: [], floats: [], bolts: [], rings: [], blades: [],
-    booms: [], fires: [], drones: [], missiles: [], towers: [], blasts: [], mines: [], holes: [], beams: [], toasts: [], dmgBy: {}, dmgSum: 0, dmgPrev: 0, dpsT: 0, dpsAvg: 0, src: 'blaster', strikes: [], slashes: [], clouds: [], goldKills: 0,
+    booms: [], fires: [], drones: [], missiles: [], towers: [], blasts: [], mines: [], holes: [], beams: [], toasts: [], dmgBy: {}, dmgSum: 0, dmgPrev: 0, dpsT: 0, dpsAvg: 0, src: 'blaster', strikes: [], slashes: [], clouds: [], totems: [], goldKills: 0, enr: false,
     t: 0, kills: 0, level: 1, xp: 0, xpNeed: 6, pendingLv: (MODES[M.mode].id === 'rush' ? 3 : 0) + M.shop.head,
     spawnT: 1, nextBoss: MODES[M.mode].boss0, bossCount: 0, bossKills: 0, stage: 0, shake: 0, flash: 0,
     banner: { text: '', t: 0 }, choices: [], score: 0, newBest: false, lockT: 0,
@@ -643,10 +677,13 @@ function newGame() {
 const input = { keys: {}, joy: null, dashQ: false, dashId: null };
 
 function startGame() {
+  if (hasSavedRun()) { const bc = bankSavedRun(); if (bc) pendingToast = 'Прошлый забег завершён: +' + bc + ' искр'; }
   G = newGame();
+  G.runLive = true;
   G.state = 'play';
   input.joy = null; input.dashQ = false; input.dashId = null;
   if (G.mid !== 'classic') G.banner = { text: G.md.name + ': ' + G.md.desc, t: 3.5 };
+  if (pendingToast) { G.toasts.push({ s: pendingToast, t: 4 }); pendingToast = ''; }
   initAudio(); sfx('click');
 }
 function toMenu() { G = newGame(); input.joy = null; input.dashId = null; }
@@ -736,16 +773,19 @@ function checkAch() {
   if (G.mid === 'ice' && G.t >= 300) unlock('ice5');
   if (G.mid === 'hardcore' && G.t >= 180) unlock('hc3');
   if (G.mid === 'boom' && G.t >= 180) unlock('boom3');
-  if (['meteor', 'scythe', 'toxin'].some(k => p.evo[k])) unlock('neoevo');
+  if (G.mid === 'tank' && G.t >= 300) unlock('tank5');
+  if (G.mid === 'swarm' && G.t >= 300) unlock('swarm5');
+  if (['meteor', 'scythe', 'toxin', 'shotgun', 'totem'].some(k => p.evo[k])) unlock('neoevo');
   if (G.mid === 'lava' && G.t >= 300) unlock('lava5');
   if (G.mid === 'night' && G.t >= 300) unlock('night5');
   if (G.mid === 'horde' && G.kills >= 3000) unlock('horde3k');
   if (!M.ach.arsenal) { let k = 0; for (const id in p.w) if (p.w[id] > 0) k++; if (k >= 5) unlock('arsenal'); }
 }
+const runCoins = () => Math.floor((Math.floor((Math.min(G.kills, 20000) / 4 + Math.max(0, G.kills - 20000) / 12 + G.t / 6 + G.bossKills * 20) * DIFF[M.diff].coin * G.md.coin) + G.bonusCoins) * (1 + 0.12 * (G.p.cnt.tr || 0)));
 function settleRun() {
   if (G.settled) return 0;
   G.settled = true;
-  const c = Math.floor((Math.floor((Math.min(G.kills, 20000) / 4 + Math.max(0, G.kills - 20000) / 12 + G.t / 6 + G.bossKills * 20) * DIFF[M.diff].coin * G.md.coin) + G.bonusCoins) * (1 + 0.12 * (G.p.cnt.tr || 0)));
+  const c = runCoins();
   M.coins += c; G.coinsEarned = c;
   G.score = G.kills * 10 + Math.floor(G.t) * 5 + G.bossKills * 100;
   const mb = M.mbest[bestKey(G.mid)] || (M.mbest[bestKey(G.mid)] = { score: 0, time: 0 });
@@ -757,9 +797,54 @@ function settleRun() {
   saveMeta();
   return c;
 }
+/* ───────────── сохранение забега ───────────── */
+const RUN_KEY = 'ns_run';
+const RUN_FIELDS = ['t', 'kills', 'level', 'xp', 'xpNeed', 'pendingLv', 'nextBoss', 'bossCount', 'bossKills', 'stage', 'rerolls', 'revives', 'bonusCoins', 'nextEvent', 'lastChest', 'goldKills', 'dmgBy', 'dmgSum', 'dpsAvg', 'chestsOpened', 'enr', 'titan'];
+function hasSavedRun() { try { return !!store.get(RUN_KEY); } catch (e) { return false; } }
+function savedRunInfo() { try { const r = JSON.parse(store.get(RUN_KEY)); return r && r.g ? { t: r.g.t, level: r.g.level, mode: r.mode } : null; } catch (e) { return null; } }
+function clearRun() { try { store.set(RUN_KEY, ''); } catch (e) { /* ничего */ } }
+function saveRun() {
+  if (!G || G.settled || G.state === 'dead' || G.state === 'recap' || ['menu', 'shop', 'ach', 'modes', 'codex'].includes(G.state) && !G.runLive) return;
+  if (G.t < 5) return;
+  const pp = Object.assign({}, G.p); delete pp.x; delete pp.y;
+  const g = {}; RUN_FIELDS.forEach(k => { g[k] = G[k]; });
+  g.muts = G.muts.map(m => m.id);
+  try { store.set(RUN_KEY, JSON.stringify({ v: 1, mode: M.mode, diff: M.diff, hero: M.hero, p: pp, g })); } catch (e) { /* ничего */ }
+}
+function buildRun(r) {
+  M.mode = r.mode; M.diff = r.diff; M.hero = r.hero;
+  const ng = newGame();
+  Object.assign(ng.p, r.p);
+  RUN_FIELDS.forEach(k => { if (r.g[k] !== undefined) ng[k] = r.g[k]; });
+  ng.muts = (r.g.muts || []).map(id => MUTS.find(m => m.id === id)).filter(Boolean);
+  ng.p.invuln = 2.5; ng.nextBoss = Math.max(ng.nextBoss, ng.t + 15);
+  ng.nextEvent = Math.max(ng.nextEvent, ng.t + 20);
+  return ng;
+}
+function resumeRun() {
+  let r; try { r = JSON.parse(store.get(RUN_KEY)); } catch (e) { r = null; }
+  if (!r || !r.g || r.v !== 1) { clearRun(); return false; }
+  const keep = { m: M.mode, d: M.diff, h: M.hero };
+  try { G = buildRun(r); } catch (e) { M.mode = keep.m; M.diff = keep.d; M.hero = keep.h; clearRun(); G = newGame(); return false; }
+  G.runLive = true; G.state = 'play'; G.banner = { text: 'Забег продолжен', t: 2 };
+  input.joy = null; input.dashQ = false; input.dashId = null;
+  initAudio(); sfx('click');
+  unlock('resume');
+  return true;
+}
+function bankSavedRun() {
+  let r; try { r = JSON.parse(store.get(RUN_KEY)); } catch (e) { r = null; }
+  if (!r || !r.g || r.v !== 1) { clearRun(); return 0; }
+  const keep = { G, m: M.mode, d: M.diff, h: M.hero };
+  let c = 0;
+  try { G = buildRun(r); c = settleRun(); } catch (e) { /* ничего */ }
+  G = keep.G; M.mode = keep.m; M.diff = keep.d; M.hero = keep.h;
+  clearRun(); saveMeta();
+  return c;
+}
 function win() {
   if (G.state === 'dead') return;
-  G.won = true;
+  G.won = true; clearRun();
   G.state = 'dead'; G.lockT = 1.0;
   input.joy = null; input.dashId = null;
   G.bonusCoins += G.mid === 'marathon' ? 300 : G.mid === 'sprint' ? 120 : 150;
@@ -771,6 +856,7 @@ function win() {
   sfx('level'); buzz([60, 40, 60, 40, 120]);
 }
 function die() {
+  clearRun();
   G.state = 'dead';
   G.lockT = 0.8;
   input.joy = null; input.dashId = null;
@@ -778,7 +864,8 @@ function die() {
   burst(G.p.x, G.p.y, COL.cyan, 60, 300, 0.9);
   sfx('die'); buzz([60, 40, 120]);
 }
-function quitRun() { settleRun(); toMenu(); sfx('click'); }
+function quitRun() { saveRun(); G.settled = true; toMenu(); sfx('click'); }
+function endRun() { settleRun(); clearRun(); toMenu(); sfx('click'); }
 
 /* ───────────── враги ───────────── */
 function pickKind() {
@@ -849,7 +936,7 @@ function hurt(dmg) {
     sfx('shield'); buzz(20);
     return;
   }
-  p.hp -= dmg * p.armor; p.invuln = 0.7; G.shake = 10;
+  p.hp -= Math.max(dmg * Math.max(0.4, p.armor), p.maxHp * 0.03); p.invuln = 0.7; G.shake = 10;
   burst(p.x, p.y, COL.pink, 16, 200, 0.5);
   sfx('hurt'); buzz(35);
   if (p.hp <= 0) {
@@ -1114,7 +1201,66 @@ function addCloud(x, y, scale, dmgBase) {
 function updateWeapons3(dt) {
   const p = G.p, w = p.w, _base = p.damage;
   const live = e => !e.dead && !e.ghost;
-  for (const e of G.enemies) if (e.tox > 0) e.tox -= dt;
+  for (const e of G.enemies) { if (e.tox > 0) e.tox -= dt; if (e.tot > 0) e.tot -= dt; }
+  // дробовик
+  p.damage = _base * rankMul(p, 'shotgun'); G.src = 'shotgun';
+  if (w.shotgun > 0) {
+    const ev = p.evo.shotgun, SG = rk(p, 'shotgun');
+    p.shotT -= dt;
+    if (p.shotT <= 0) {
+      let tg = null, bd = 520 * 520;
+      for (const e of G.enemies) { if (!live(e)) continue; const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2; if (d2 < bd) { bd = d2; tg = e; } }
+      if (tg) {
+        const a0 = Math.atan2(tg.y - p.y, tg.x - p.x), n = 5 + w.shotgun + (ev ? 4 : 0) + [0, 2, 2, 6][SG], spread = ev ? 0.5 : 0.38;
+        for (let i = 0; i < n; i++) {
+          const a = a0 + (n > 1 ? (i / (n - 1) - 0.5) * spread * 2 : 0) + rand(-0.04, 0.04), sp = 760 + rand(-60, 60);
+          G.bullets.push({ x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: 1.5 * p.damage * (1 + 0.12 * w.shotgun) * (ev ? 1.3 : 1),
+                           pierce: (ev ? 2 : 0) + (SG >= 2 ? 1 : 0), life: 0.5, hit: new Set(), src: 'shotgun' });
+        }
+        if (SG >= 3) { p.x = clamp(p.x - Math.cos(a0) * 10, p.r, W - p.r); p.y = clamp(p.y - Math.sin(a0) * 10, p.r, H - p.r); }
+        sfx('shoot'); G.shake = Math.max(G.shake, 1.5);
+        p.shotT = [0, 1.5, 1.35, 1.2, 1.05, 0.9][w.shotgun] * (ev ? 0.85 : 1) * (SG >= 2 ? 0.88 : 1);
+      } else p.shotT = 0.25;
+    }
+  }
+  // тотем
+  p.damage = _base * rankMul(p, 'totem'); G.src = 'totem';
+  if (w.totem > 0) {
+    const ev = p.evo.totem, TR = rk(p, 'totem');
+    p.totemT -= dt;
+    if (p.totemT <= 0) {
+      const near = G.enemies.some(e => live(e) && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 < 420 * 420);
+      if (near) {
+        const r = (90 + 8 * w.totem) * (ev ? 1.5 : 1) * (TR >= 1 ? 1.15 : 1), life = 5 + 0.5 * w.totem + (ev ? 2 : 0);
+        const dmg = 1.4 * p.damage * (1 + 0.12 * w.totem) * (ev ? 1.5 : 1);
+        G.totems.push({ x: p.x, y: p.y, r, life, max: life, tick: 0.3, dmg, ev, heal: TR >= 3 });
+        if (TR >= 2) G.totems.push({ x: clamp(p.x + p.face[0] * 130, 40, W - 40), y: clamp(p.y + p.face[1] * 130, 40, H - 40), r, life, max: life, tick: 0.5, dmg, ev, heal: TR >= 3 });
+        while (G.totems.length > 6) G.totems.shift();
+        sfx('shield');
+        p.totemT = [0, 9, 8, 7, 6, 5][w.totem] * (ev ? 0.85 : 1);
+      } else p.totemT = 0.5;
+    }
+  }
+  for (const tt of G.totems) {
+    tt.life -= dt; tt.tick -= dt;
+    if (G.p.x > tt.x - tt.r && Math.hypot(G.p.x - tt.x, G.p.y - tt.y) < tt.r && tt.heal && G.p.hp > 0) G.p.hp = Math.min(G.p.maxHp, G.p.hp + G.p.maxHp * 0.01 * dt);
+    if (tt.tick <= 0) {
+      tt.tick = 0.5;
+      const inside = [];
+      for (const e of G.enemies.slice()) {
+        if (!live(e)) continue;
+        const dx = e.x - tt.x, dy = e.y - tt.y, d = Math.hypot(dx, dy) || 1;
+        if (d < tt.r + e.r) { e.tot = 0.7; inside.push(e); hitEnemy(e, tt.dmg, tt.heal ? dx / d * 2 : 0, tt.heal ? dy / d * 2 : 0, false); }
+      }
+      if (tt.ev && inside.length) {
+        for (let k = 0; k < 2; k++) {
+          const e = inside[Math.floor(Math.random() * inside.length)];
+          if (e && !e.dead) { G.bolts.push({ pts: [[tt.x, tt.y - 14], [e.x, e.y]], t: 0.18 }); hitEnemy(e, tt.dmg * 2, 0, 0, true); }
+        }
+      }
+    }
+  }
+  G.totems = G.totems.filter(tt => tt.life > 0);
   // метеориты
   p.damage = _base * rankMul(p, 'meteor'); G.src = 'meteor';
   if (w.meteor > 0) {
@@ -1516,7 +1662,7 @@ function updateWeapons(dt) {
 /* ───────────── настройки, справочник, пауза ───────────── */
 const WNAMES = { orbit: 'Клинки', lightning: 'Молния', nova: 'Волна', shield: 'Щит', drone: 'Дрон',
                  boomerang: 'Бумеранг', fire: 'Огонь', mine: 'Мины', laser: 'Лазер', hole: 'Дыра',
-                 spear: 'Копья', frost: 'Мороз', missile: 'Ракеты', tesla: 'Тесла', meteor: 'Метеориты', scythe: 'Серп', toxin: 'Токсин' };
+                 spear: 'Копья', frost: 'Мороз', missile: 'Ракеты', tesla: 'Тесла', meteor: 'Метеориты', scythe: 'Серп', toxin: 'Токсин', shotgun: 'Дробовик', totem: 'Тотем' };
 let armReset = -99, armRefund = -99;
 function toast(msg) { if (G && G.toasts) G.toasts.push({ s: msg, t: 2.6 }); }
 function backFromSub() {
@@ -1590,9 +1736,10 @@ function pauseLayout() {
   const top = Math.max(8, (H - 490) / 2), w = Math.min(W - 32, 420), x = (W - w) / 2;
   return {
     top, panel: { x, y: top + 56, w, h: 240 },
-    resume: { x: W / 2 - 130, y: top + 310, w: 260, h: 44 },
-    pset: { x: W / 2 - 130, y: top + 360, w: 260, h: 44 },
-    quit: { x: W / 2 - 130, y: top + 410, w: 260, h: 44 }
+    resume: { x: W / 2 - 130, y: top + 304, w: 260, h: 40 },
+    pset: { x: W / 2 - 130, y: top + 350, w: 260, h: 40 },
+    quit: { x: W / 2 - 130, y: top + 396, w: 260, h: 40 },
+    end: { x: W / 2 - 130, y: top + 442, w: 260, h: 40 }
   };
 }
 function levelBtns() {
@@ -1659,10 +1806,21 @@ function runEvent() {
 function update(dt) {
   const p = G.p;
   G.t += dt;
+  if (effT() >= enrageT() && !G.enr) { G.enr = true; G.banner = { text: 'ЯРОСТЬ! Враги растут с каждой минутой', t: 3.5 }; sfx('boss'); }
+  if (G.enr && effT() >= enrageT() + 180) unlock('enr3');
+  if (G.enr && G.state === 'play') {
+    const mm = (effT() - enrageT() - 60) / 60;
+    if (mm > 0 && p.hp > 0) {
+      p.hp -= p.maxHp * 0.004 * mm * dt;
+      if (p.hp <= 0) { if (G.revives > 0) revive(); else { p.hp = 0; die(); } }
+    }
+  }
   G.dpsT += dt;
+  G.saveT = (G.saveT || 0) + dt;
+  if (G.saveT >= 10) { G.saveT = 0; saveRun(); }
   if (G.dpsT >= 1) { const inst = (G.dmgSum - G.dmgPrev) / G.dpsT; G.dmgPrev = G.dmgSum; G.dpsT = 0; G.dpsAvg = G.dpsAvg * 0.88 + inst * 0.12; }
   G.flash = Math.max(0, G.flash - dt);
-  if (p.regen > 0 && p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
+  if (p.regen > 0 && p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + Math.min(p.regen, p.maxHp * 0.015) * dt);
 
   // движение: джойстик (аналоговый) или клавиши
   let dx = 0, dy = 0, mag = 0;
@@ -1818,7 +1976,7 @@ function update(dt) {
     if (e.dead) continue;
     const dxp = p.x - e.x, dyp = p.y - e.y, d = Math.hypot(dxp, dyp) || 1;
     const ux = dxp / d, uy = dyp / d;
-    let s = e.speed * speedMul * (e.frost > 0 ? Math.min(1, (rk(p, 'frost') >= 3 ? 0.12 : p.evo.frost ? 0.25 : 0.55) * (e.type === 'boss' ? 1.5 : 1)) : 1) * (e.tox > 0 ? 0.78 : 1), mx = ux, my = uy;
+    let s = e.speed * speedMul * (1 + 0.1 * Math.min(6, Math.max(0, (effT() - enrageT()) / 60))) * (e.frost > 0 ? Math.min(1, (rk(p, 'frost') >= 3 ? 0.3 : p.evo.frost ? 0.4 : 0.6) * (e.type === 'boss' ? 1.5 : 1)) : 1) * (e.tox > 0 ? 0.78 : 1) * (e.tot > 0 ? 0.75 : 1), mx = ux, my = uy;
     e.flash = Math.max(0, e.flash - dt);
     e.orbCd = Math.max(0, e.orbCd - dt);
 
@@ -1945,7 +2103,7 @@ function update(dt) {
       if (e.dead || e.ghost || b.hit.has(e)) continue;
       if ((b.x - e.x) ** 2 + (b.y - e.y) ** 2 < (e.r + 4) ** 2) {
         b.hit.add(e);
-        G.src = b.spear ? 'spear' : 'blaster';
+        G.src = b.src || (b.spear ? 'spear' : 'blaster');
         hitEnemy(e, b.dmg, b.vx / 640, b.vy / 640, true);
         if (b.pierce <= 0) { b.life = 0; break; }
         b.pierce--;
@@ -2036,7 +2194,8 @@ function menuLayout() {
     card: { x: cx - cw / 2, y: top + 104, w: cw, h: 132 },
     prev: { x: cx - cw / 2 + 28, y: top + 170, r: 20, hit: 32 },
     next: { x: cx + cw / 2 - 28, y: top + 170, r: 20, hit: 32 },
-    play: { x: cx - 130, y: top + 250, w: 260, h: 52 },
+    play: hasSavedRun() ? { x: cx + 46, y: top + 250, w: 84, h: 52 } : { x: cx - 130, y: top + 250, w: 260, h: 52 },
+    cont: hasSavedRun() ? { x: cx - 130, y: top + 250, w: 170, h: 52 } : { x: -999, y: -999, w: 0, h: 0 },
     shop: { x: cx - 130, y: top + 310, w: 126, h: 42 },
     ach:  { x: cx + 4,   y: top + 310, w: 126, h: 42 },
     mode: { x: cx - 130, y: top + 360, w: 260, h: 38 },
@@ -2112,9 +2271,7 @@ function menuPlay() {
 let shopTab = 0;
 function shopRows() {
   if (shopTab <= 2) return SHOP.filter(it => it.tab === shopTab).map(it => ({ k: 'up', it }));
-  if (shopTab === 3) return SKINS.map((sk, i) => ({ k: 'skin', sk, i }));
-  if (shopTab === 4) return TRAILS.map((sk, i) => ({ k: 'trail', sk, i }));
-  if (shopTab === 5) return ARENAS.map((sk, i) => ({ k: 'arena', sk, i }));
+  if (shopTab === 3) return TRAILS.map((sk, i) => ({ k: 'trail', sk, i }));
   return BULLETS.map((sk, i) => ({ k: 'bullet', sk, i }));
 }
 function shopAct(row) {
@@ -2196,6 +2353,7 @@ cv.addEventListener('pointerdown', e => {
       const m = menuLayout();
       if (inCircle(q, m.prev)) heroStep(-1);
       else if (inCircle(q, m.next)) heroStep(1);
+      else if (hasSavedRun() && inRect(q, m.cont)) resumeRun();
       else if (inRect(q, m.play)) menuPlay();
       else if (inRect(q, m.shop)) { G.state = 'shop'; sfx('click'); }
       else if (inRect(q, m.ach)) { G.state = 'ach'; sfx('click'); }
@@ -2240,6 +2398,7 @@ cv.addEventListener('pointerdown', e => {
       if (G.lockT <= 0) {
         const pl = pauseLayout();
         if (inRect(q, pl.quit)) quitRun();
+        else if (inRect(q, pl.end)) endRun();
         else if (inRect(q, pl.pset)) { G.back = 'pause'; G.state = 'settings'; sfx('click'); }
         else if (inRect(q, pl.resume)) resumeGame();
       }
@@ -2313,7 +2472,8 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return;
   const s = G.state, c = e.code;
   if (s === 'menu') {
-    if (c === 'Enter' || c === 'Space') menuPlay();
+    if ((c === 'Enter' || c === 'Space') && hasSavedRun()) resumeRun();
+    else if (c === 'Enter' || c === 'Space' || c === 'KeyN') menuPlay();
     else if (c === 'ArrowLeft' || c === 'KeyA') heroStep(-1);
     else if (c === 'ArrowRight' || c === 'KeyD') heroStep(1);
     else if (c === 'KeyM') { G.state = 'shop'; sfx('click'); }
@@ -2350,7 +2510,8 @@ window.addEventListener('blur', () => {
   input.keys = {}; input.joy = null; input.dashId = null;
   if (G.state === 'play' && S.auto) pauseGame();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play' && S.auto) pauseGame(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveRun(); if (document.hidden && G.state === 'play' && S.auto) pauseGame(); });
+window.addEventListener('pagehide', saveRun);
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 120));
 if (typeof ResizeObserver !== 'undefined') { try { new ResizeObserver(resize).observe(stage); } catch (e) { /* ничего */ } }
@@ -2733,6 +2894,14 @@ function drawWorld() {
     ctx.globalAlpha = clamp(k, 0, 0.5); disc(f.x, f.y, f.r * 0.5, '#ffd166');
   }
   ctx.globalAlpha = 1;
+  for (const tt of G.totems) {
+    const k = clamp(tt.life / tt.max, 0, 1);
+    ctx.globalAlpha = clamp(k * 2, 0, 1) * 0.16; disc(tt.x, tt.y, tt.r, '#ffd166');
+    ctx.globalAlpha = clamp(k * 2, 0, 1) * 0.6; disc(tt.x, tt.y, tt.r, null, '#ffd166', 2);
+    for (let i = 0; i < 6; i++) { const aa = G.t * 1.5 + i * Math.PI / 3; disc(tt.x + Math.cos(aa) * tt.r * 0.9, tt.y + Math.sin(aa) * tt.r * 0.9, 3, '#fff3c4'); }
+    ctx.globalAlpha = 1; disc(tt.x, tt.y, 8, '#2a2310', '#ffd166', 3); disc(tt.x, tt.y - 5, 4, '#ffd166');
+  }
+  ctx.globalAlpha = 1;
   for (const c of G.clouds) {
     const k = clamp(c.life / c.max, 0, 1);
     ctx.globalAlpha = clamp(k * 1.3, 0, 0.32); disc(c.x, c.y, c.r, '#6bff4a');
@@ -2989,6 +3158,7 @@ function drawHud() {
     const left = Math.max(0, 600 - G.t);
     hline(G.titan ? 'ФИНАЛ: победи титана' : 'До титана ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'), '#ffd166');
   }
+  if (G.enr) hline('ЯРОСТЬ: враги ×' + enrageK(effT(), 1.5).toFixed(1) + (effT() - enrageT() > 60 ? ', тьма жжёт' : ''), '#ff4d4d');
   if (G.nextBoss < 1e8 && G.nextBoss - G.t <= 20 && G.nextBoss - G.t > 0) hline('Босс через ' + Math.ceil(G.nextBoss - G.t) + ' с', '#ff5ad1');
   if (G.mid === 'gold') hline('Золотых убито: ' + G.goldKills, '#ffd166');
   if (G.mid === 'hardcore') hline('ХАРДКОР: лечения нет', '#ff4d4d');
@@ -3043,6 +3213,7 @@ function drawControls() {
 }
 
 function skinColor(fallback) {
+  return fallback;
   const sk = SKINS[M.skin];
   if (!sk || !sk.c) return fallback;
   if (sk.c === 'rainbow') return 'hsl(' + Math.floor((uiTime * 140) % 360) + ',100%,65%)';
@@ -3095,7 +3266,11 @@ function drawMenu() {
   if (!owned) txt('Закрыт', c.x + c.w - 14, c.y + 16, 12, COL.pink, 'right', 800);
   txt((M.hero + 1) + ' / ' + HEROES.length, c.x + 14, c.y + 16, 12, COL.dim, 'left', 600);
 
-  if (owned) button(m.play, 'ИГРАТЬ', COL.green, true);
+  if (hasSavedRun()) {
+    const si = savedRunInfo();
+    button(m.cont, 'Продолжить' + (si ? ' ' + Math.floor(si.t / 60) + ':' + String(Math.floor(si.t % 60)).padStart(2, '0') : ''), COL.gold, true);
+    button(m.play, 'Заново', COL.green, true);
+  } else if (owned) button(m.play, 'ИГРАТЬ', COL.green, true);
   else button(m.play, 'Открыть за ' + h.cost, COL.gold, M.coins >= h.cost);
   button(m.shop, 'Магазин', 'rgba(125,249,255,0.18)', true, COL.cyan);
   const nA = ACH.filter(a => M.ach[a.id]).length;
@@ -3212,7 +3387,8 @@ function drawPause() {
   txt(l2, W / 2, pn.y + pn.h - 18, fitSize(l2, pn.w - 24, 13, 600), COL.dim, 'center', 600);
   button(L.resume, 'Продолжить', COL.green, true);
   button(L.pset, 'Настройки', 'rgba(125,249,255,0.18)', true, COL.cyan);
-  button(L.quit, 'Выйти в меню', 'rgba(232,236,255,0.14)', true, COL.ink);
+  button(L.quit, 'В меню (забег сохранится)', 'rgba(232,236,255,0.14)', true, COL.ink);
+  button(L.end, 'Завершить забег (+' + runCoins() + ' искр)', 'rgba(255,77,109,0.16)', true, COL.pink);
 }
 
 function drawSettings() {
@@ -3437,10 +3613,11 @@ function frame(now) {
 
 resize();
 G = newGame();
+if (refundNote) G.toasts.push({ s: 'Скины и арены убраны. Возврат: +' + refundNote + ' искр', t: 6 });
 window.__neonSurvivors = {
   get G() { return G; }, get M() { return M; }, input, frame, resize,
   layoutUI, menuLayout, shopLayout, achLayout, cardRects, startGame, spawnEnemy, castLightning, UPGRADES, HEROES, hurt, settleRun, SHOP, SKINS, TRAILS, shopRows, shopAct, revive, setTab: t => { shopTab = t; }, updateWeapons2, drawBackdrop, ARENAS, BULLETS, scrollMap, curList, listTap,
-  size: () => ({ W, H }), TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta, MODES, MUTS, pickMode, addMut, win, S, reroll, skipLevel, pauseLayout, levelBtns, listLayout, SET_ROWS
+  size: () => ({ W, H }), saveRun, resumeRun, quitRun, endRun, hasSavedRun, bankSavedRun, runCoins, enrageT, shopTabs: () => TABS, TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta, MODES, MUTS, pickMode, addMut, win, S, reroll, skipLevel, pauseLayout, levelBtns, listLayout, SET_ROWS
 };
 requestAnimationFrame(frame);
 })();
