@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v12.0';
+const VERSION_LABEL = 'v13.0';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -300,13 +300,15 @@ const TIPS = [
   'Разбор забега показывает, какое оружие даёт больше всего урона.',
   'Слот оружия можно купить в магазине во вкладке «Запас».',
   'Выбирай разные герои: у каждого свой стиль.',
-  'Знание рецептов в магазине открывает эволюции раньше.'
+  'Знание рецептов в магазине открывает эволюции раньше.',
+  'Забыл, что делает враг или оружие? Открой «Энциклопедию» из меню или паузы.',
+  'Испытание дня даёт бонус искр раз в сутки, серия дней увеличивает награду.'
 ];
 const wSlots = () => 6 + (M.shop.slot || 0);
 const wCount = p => Object.keys(p.w).filter(k => p.w[k] > 0).length;
 function weaponUp(id, title, descNew, descUp, max) {
   return {
-    kind: 'weapon', title,
+    kind: 'weapon', wid: id, maxLv: max, title,
     desc: p => (p.w[id] ? descUp : descNew),
     lvl: p => (p.w[id] ? 'Ур. ' + p.w[id] + ' → ' + (p.w[id] + 1) : 'Новое'),
     apply: p => { p.w[id] = (p.w[id] || 0) + 1; if (id === 'shield') { p.shield = true; p.shieldT = 0; } },
@@ -505,10 +507,20 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { /* хранилище недоступно */ } }
 };
+const PROF = (() => {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem('ns_profiles') || 'null'); } catch (e) { p = null; }
+  if (!p || !Array.isArray(p.list) || !p.list.length) p = { cur: 'p1', list: [{ id: 'p1', name: 'Игрок 1' }] };
+  if (!p.list.some(x => x.id === p.cur)) p.cur = p.list[0].id;
+  return p;
+})();
+const keyMeta = id => (id === 'p1' ? 'ns_meta' : 'ns_meta_' + id);
+const keyRun = id => (id === 'p1' ? 'ns_run' : 'ns_run_' + id);
+const META_KEY = keyMeta(PROF.cur);
 let M = (() => {
   let m = {};
-  try { m = JSON.parse(store.get('ns_meta', '{}')) || {}; } catch (e) { m = {}; }
-  const legacy = parseInt(store.get('ns_best', '0'), 10) || 0;
+  try { m = JSON.parse(store.get(META_KEY, '{}')) || {}; } catch (e) { m = {}; }
+  const legacy = PROF.cur === 'p1' ? (parseInt(store.get('ns_best', '0'), 10) || 0) : 0;
   const sh = Object.assign({}, m.shop || {});
   SHOP.forEach(it => { sh[it.id] = clamp(sh[it.id] | 0, 0, itMax(it)); });
   return {
@@ -527,7 +539,11 @@ let M = (() => {
     modes: MODES.map((_, i) => i === 0 || !!(m.modes && m.modes[i])),
     mbest: Object.assign({ classic: { score: Math.max(m.best | 0, legacy), time: +m.bestTime || 0 } }, m.mbest || {}),
     stats: Object.assign({ runs: 0, kills: 0, time: 0, bosses: 0, lvl: 0 }, m.stats || {}),
-    r12: !!m.r12
+    r12: !!m.r12,
+    v13: !!m.v13,
+    wuse: Object.assign({}, m.wuse || {}),
+    bestiary: Object.assign({}, m.bestiary || {}),
+    dailyDay: m.dailyDay || '', dailyStreak: m.dailyStreak | 0, dailyTotal: m.dailyTotal | 0
   };
 })();
 let refundNote = 0;
@@ -538,9 +554,9 @@ if (!M.r12) {
   M.coins += ref; refundNote = ref;
   M.skin = 0; M.arena = 0; M.skins = SKINS.map((_, i) => i === 0); M.arenas = ARENAS.map((_, i) => i === 0);
   M.r12 = true;
-  try { localStorage.setItem('ns_meta', JSON.stringify(M)); } catch (e) { /* ничего */ }
+  try { localStorage.setItem(META_KEY, JSON.stringify(M)); } catch (e) { /* ничего */ }
 }
-function saveMeta() { store.set('ns_meta', JSON.stringify(M)); }
+function saveMeta() { store.set(META_KEY, JSON.stringify(M)); }
 if (!M.heroes[M.hero]) M.hero = 0;
 if (!M.skins[M.skin]) M.skin = 0;
 if (!M.trails[M.trail]) M.trail = 0;
@@ -677,8 +693,10 @@ function newGame() {
 const input = { keys: {}, joy: null, dashQ: false, dashId: null };
 
 function startGame() {
+  restoreDaily();
   if (hasSavedRun()) { const bc = bankSavedRun(); if (bc) pendingToast = 'Прошлый забег завершён: +' + bc + ' искр'; }
   G = newGame();
+  if (dailyRun) { G.daily = dailyInfo().day; G.dailyKeep = dailyPendKeep; dailyRun = false; }
   G.runLive = true;
   G.state = 'play';
   input.joy = null; input.dashQ = false; input.dashId = null;
@@ -686,7 +704,7 @@ function startGame() {
   if (pendingToast) { G.toasts.push({ s: pendingToast, t: 4 }); pendingToast = ''; }
   initAudio(); sfx('click');
 }
-function toMenu() { G = newGame(); input.joy = null; input.dashId = null; }
+function toMenu() { restoreDaily(); G = newGame(); input.joy = null; input.dashId = null; }
 function pauseGame() { G.state = 'pause'; G.lockT = 0.25; input.joy = null; input.dashId = null; }
 function resumeGame() {
   G.state = 'play';
@@ -794,21 +812,30 @@ function settleRun() {
   if (G.score > M.best) M.best = G.score;
   if (G.t > M.bestTime) M.bestTime = G.t;
   const st = M.stats; st.runs++; st.kills += G.kills; st.time += G.t; st.bosses += G.bossKills; st.lvl = Math.max(st.lvl, G.level);
+  Object.keys(G.p.w).forEach(k => { if (G.p.w[k] > 0) M.wuse[k] = (M.wuse[k] || 0) + 1; });
+  if (G.daily && M.dailyDay !== G.daily && (G.t >= 240 || G.won)) {
+    M.dailyStreak = (M.dailyDay === dayShift(G.daily, -1)) ? M.dailyStreak + 1 : 1;
+    M.dailyDay = G.daily; M.dailyTotal++;
+    G.dailyBonus = dailyInfo(G.daily).reward + Math.min(10, M.dailyStreak - 1) * 50;
+    M.coins += G.dailyBonus; G.coinsEarned += G.dailyBonus;
+    G.toasts.push({ s: 'Испытание дня пройдено: +' + G.dailyBonus + ' искр (серия ' + M.dailyStreak + ')', t: 5 });
+  }
   saveMeta();
-  return c;
+  return c + (G.dailyBonus || 0);
 }
 /* ───────────── сохранение забега ───────────── */
-const RUN_KEY = 'ns_run';
-const RUN_FIELDS = ['t', 'kills', 'level', 'xp', 'xpNeed', 'pendingLv', 'nextBoss', 'bossCount', 'bossKills', 'stage', 'rerolls', 'revives', 'bonusCoins', 'nextEvent', 'lastChest', 'goldKills', 'dmgBy', 'dmgSum', 'dpsAvg', 'chestsOpened', 'enr', 'titan'];
+const RUN_KEY = keyRun(PROF.cur);
+const RUN_FIELDS = ['t', 'kills', 'level', 'xp', 'xpNeed', 'pendingLv', 'nextBoss', 'bossCount', 'bossKills', 'stage', 'rerolls', 'revives', 'bonusCoins', 'nextEvent', 'lastChest', 'goldKills', 'dmgBy', 'dmgSum', 'dpsAvg', 'chestsOpened', 'enr', 'titan', 'daily', 'dailyKeep'];
 function hasSavedRun() { try { return !!store.get(RUN_KEY); } catch (e) { return false; } }
 function savedRunInfo() { try { const r = JSON.parse(store.get(RUN_KEY)); return r && r.g ? { t: r.g.t, level: r.g.level, mode: r.mode } : null; } catch (e) { return null; } }
 function clearRun() { try { store.set(RUN_KEY, ''); } catch (e) { /* ничего */ } }
 function saveRun() {
-  if (!G || G.settled || G.state === 'dead' || G.state === 'recap' || ['menu', 'shop', 'ach', 'modes', 'codex'].includes(G.state) && !G.runLive) return;
+  if (!G || G.settled || G.state === 'dead' || G.state === 'recap' || ['menu', 'shop', 'ach', 'modes', 'codex', 'wiki', 'wikiv', 'profiles', 'daily'].includes(G.state) && !G.runLive) return;
   if (G.t < 5) return;
   const pp = Object.assign({}, G.p); delete pp.x; delete pp.y;
   const g = {}; RUN_FIELDS.forEach(k => { g[k] = G[k]; });
   g.muts = G.muts.map(m => m.id);
+  saveMeta();
   try { store.set(RUN_KEY, JSON.stringify({ v: 1, mode: M.mode, diff: M.diff, hero: M.hero, p: pp, g })); } catch (e) { /* ничего */ }
 }
 function buildRun(r) {
@@ -837,8 +864,10 @@ function bankSavedRun() {
   if (!r || !r.g || r.v !== 1) { clearRun(); return 0; }
   const keep = { G, m: M.mode, d: M.diff, h: M.hero };
   let c = 0;
-  try { G = buildRun(r); c = settleRun(); } catch (e) { /* ничего */ }
+  let dk = null;
+  try { G = buildRun(r); dk = G.dailyKeep; c = settleRun(); } catch (e) { /* ничего */ }
   G = keep.G; M.mode = keep.m; M.diff = keep.d; M.hero = keep.h;
+  if (dk) { M.mode = dk.mode; M.diff = dk.diff; }
   clearRun(); saveMeta();
   return c;
 }
@@ -979,6 +1008,7 @@ function killEnemy(e) {
   if (e.dead) return;
   e.dead = true;
   G.kills++;
+  { const bk = e.type === 'boss' ? 'boss' + (e.pat || 0) : e.type; M.bestiary[bk] = (M.bestiary[bk] || 0) + 1; if (e.elite) M.bestiary.elite = (M.bestiary.elite || 0) + 1; }
   if (rk(G.p, 'fire') >= 3 && !G.inBlast && G.fires.some(f => (f.x - e.x) ** 2 + (f.y - e.y) ** 2 < (f.r + e.r) ** 2)) {
     G.inBlast = true;
     G.blasts.push({ x: e.x, y: e.y, max: 70, r: 0, life: 0.3, maxLife: 0.3, c: '#ff7a1f' });
@@ -1690,14 +1720,14 @@ function loadSave() {
   try {
     const o = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
     if (!o || typeof o.M !== 'object') throw new Error('bad');
-    store.set('ns_meta', JSON.stringify(o.M));
+    store.set(META_KEY, JSON.stringify(o.M));
     if (o.S) store.set('ns_settings', JSON.stringify(o.S));
     location.reload();
   } catch (e) { toast('Неверный код сохранения'); sfx('nope'); }
 }
 function resetAll() {
   if (uiTime - armReset < 3) {
-    try { ['ns_meta', 'ns_best', 'ns_settings', 'ns_sound', 'ns_nums'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* ничего */ }
+    try { [META_KEY, RUN_KEY, 'ns_best'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* ничего */ }
     location.reload();
   } else { armReset = uiTime; sfx('click'); toast('Нажми ещё раз, чтобы стереть всё'); }
 }
@@ -1726,7 +1756,7 @@ const SET_ROWS = [
   { name: 'Автопауза', desc: 'Ставить игру на паузу при сворачивании', val: () => onOff(S.auto), act: () => { S.auto = S.auto ? 0 : 1; saveS(); sfx('click'); } },
   { name: 'Копировать сохранение', desc: 'Код для переноса на другое устройство', val: () => 'код', cmd: true, act: () => copySave() },
   { name: 'Загрузить сохранение', desc: 'Вставить код с другого устройства', val: () => 'ввод', cmd: true, act: () => loadSave() },
-  { name: 'Сбросить прогресс', desc: 'Стирает искры, героев и награды', val: () => (uiTime - armReset < 3 ? 'ещё раз!' : 'стереть'), cmd: true, warn: true, act: () => resetAll() }
+  { name: 'Сбросить прогресс', desc: 'Стирает прогресс текущего профиля', val: () => (uiTime - armReset < 3 ? 'ещё раз!' : 'стереть'), cmd: true, warn: true, act: () => resetAll() }
 ];
 const shopBtns = () => {
   const s = shopLayout();
@@ -1739,7 +1769,8 @@ function pauseLayout() {
     resume: { x: W / 2 - 130, y: top + 304, w: 260, h: 40 },
     pset: { x: W / 2 - 130, y: top + 350, w: 260, h: 40 },
     quit: { x: W / 2 - 130, y: top + 396, w: 260, h: 40 },
-    end: { x: W / 2 - 130, y: top + 442, w: 260, h: 40 }
+    end: { x: W / 2 - 130, y: top + 442, w: 260, h: 40 },
+    wiki: { x: 8, y: 8, w: 120, h: 30 }
   };
 }
 function levelBtns() {
@@ -2201,16 +2232,18 @@ function menuLayout() {
     mode: { x: cx - 130, y: top + 360, w: 260, h: 38 },
     diff: { x: cx - 130, y: top + 404, w: 260, h: 38 },
     settings: { x: 10, y: 8, w: 96, h: 30 },
-    codex: { x: 112, y: 8, w: 96, h: 30 }
+    codex: { x: 112, y: 8, w: 108, h: 30 },
+    prof: { x: cx - 130, y: top + 452, w: 126, h: 36 },
+    daily: { x: cx + 4, y: top + 452, w: 126, h: 36 }
   };
 }
 const scrollMap = {};
-function listLayout(n, extra = 0, key) {
+function listLayout(n, extra = 0, key, bot = 0) {
   key = key || G.state;
   const two = H < 720 && W >= 620, per = two ? Math.ceil(n / 2) : n;
   const rw = two ? Math.min((W - 48) / 2, 440) : Math.min(W - 32, 480);
   const pitch = 56, rh = 48, top = 10, y0 = top + 92 + extra, backY = H - 58;
-  const view = { x: 0, y: y0 - 4, w: W, h: backY - 8 - (y0 - 4) };
+  const view = { x: 0, y: y0 - 4, w: W, h: backY - 8 - bot - (y0 - 4) };
   const maxS = Math.max(0, per * pitch + 4 - view.h);
   const sc = clamp(scrollMap[key] || 0, 0, maxS);
   scrollMap[key] = sc;
@@ -2309,7 +2342,7 @@ function beginPlayTouch(q, e, u) {
   }
 }
 
-const LIST_STATES = { settings: 1, modes: 1, ach: 1, codex: 1, shop: 1 };
+const LIST_STATES = { settings: 1, modes: 1, ach: 1, codex: 1, shop: 1, wiki: 1, wikiv: 1, profiles: 1 };
 let drag = null;
 function curList() {
   switch (G.state) {
@@ -2318,6 +2351,9 @@ function curList() {
     case 'ach': return achLayout();
     case 'codex': return listLayout(EVOS.length);
     case 'shop': return shopLayout();
+    case 'wiki': return wikiLayout();
+    case 'wikiv': return wvLayout();
+    case 'profiles': return profLayout();
   }
   return null;
 }
@@ -2335,6 +2371,8 @@ function listTap(q) {
     case 'settings': SET_ROWS[i].act(); break;
     case 'modes': pickMode(i); break;
     case 'shop': shopAct(shopRows()[i]); break;
+    case 'wiki': wikiSel = i; wvCache = null; G.state = 'wikiv'; sfx('click'); break;
+    case 'profiles': profSel = i; armDel = -99; sfx('click'); break;
   }
 }
 cv.addEventListener('wheel', e => {
@@ -2359,7 +2397,9 @@ cv.addEventListener('pointerdown', e => {
       else if (inRect(q, m.ach)) { G.state = 'ach'; sfx('click'); }
       else if (inRect(q, m.mode)) { G.state = 'modes'; sfx('click'); }
       else if (inRect(q, m.diff)) cycleDiff();
-      else if (inRect(q, m.codex)) { G.back = 'menu'; G.state = 'codex'; sfx('click'); }
+      else if (inRect(q, m.codex)) openWiki('menu');
+      else if (inRect(q, m.prof)) { G.state = 'profiles'; profSel = Math.max(0, PROF.list.findIndex(p => p.id === PROF.cur)); sfx('click'); }
+      else if (inRect(q, m.daily)) { G.state = 'daily'; sfx('click'); }
       else if (inRect(q, m.settings)) { G.back = 'menu'; G.state = 'settings'; sfx('click'); }
       break;
     }
@@ -2371,6 +2411,40 @@ cv.addEventListener('pointerdown', e => {
     case 'codex': {
       const sl = listLayout(EVOS.length);
       if (inRect(q, sl.back)) backFromSub(); else startDrag(e, q, sl);
+      break;
+    }
+    case 'wiki': {
+      const sl = wikiLayout();
+      if (inRect(q, sl.back)) backFromSub();
+      else {
+        let hit = false;
+        sl.tabs.forEach((t, i) => { if (inRect(q, t)) { hit = true; if (wikiCat !== i) { wikiCat = i; wikiSel = 0; sfx('click'); } } });
+        if (!hit) startDrag(e, q, sl);
+      }
+      break;
+    }
+    case 'wikiv': {
+      const sl = wvLayout();
+      if (inRect(q, sl.back)) { G.state = 'wiki'; sfx('click'); }
+      else if (inCircle(q, sl.prev)) wikiStep(-1);
+      else if (inCircle(q, sl.next)) wikiStep(1);
+      else startDrag(e, q, sl);
+      break;
+    }
+    case 'profiles': {
+      const sl = profLayout();
+      if (inRect(q, sl.back)) { G.state = 'menu'; sfx('click'); }
+      else {
+        const b = sl.btns.find(x => inRect(q, x));
+        if (b) { ({ go: profSwitch, new: profNew, name: profRename, del: profDelete })[b.k](); }
+        else startDrag(e, q, sl);
+      }
+      break;
+    }
+    case 'daily': {
+      const dl = dailyLayout();
+      if (inRect(q, dl.back)) { G.state = 'menu'; sfx('click'); }
+      else if (inRect(q, dl.start)) startDaily();
       break;
     }
     case 'modes': {
@@ -2399,6 +2473,7 @@ cv.addEventListener('pointerdown', e => {
         const pl = pauseLayout();
         if (inRect(q, pl.quit)) quitRun();
         else if (inRect(q, pl.end)) endRun();
+        else if (inRect(q, pl.wiki)) openWiki('pause');
         else if (inRect(q, pl.pset)) { G.back = 'pause'; G.state = 'settings'; sfx('click'); }
         else if (inRect(q, pl.resume)) resumeGame();
       }
@@ -2481,7 +2556,9 @@ window.addEventListener('keydown', e => {
     else if (c === 'KeyH') cycleDiff();
     else if (c === 'KeyG') { G.state = 'modes'; sfx('click'); }
     else if (c === 'KeyS') { G.back = 'menu'; G.state = 'settings'; sfx('click'); }
-    else if (c === 'KeyC') { G.back = 'menu'; G.state = 'codex'; sfx('click'); }
+    else if (c === 'KeyC' || c === 'KeyW' || c === 'KeyI') openWiki('menu');
+    else if (c === 'KeyP') { G.state = 'profiles'; profSel = Math.max(0, PROF.list.findIndex(p => p.id === PROF.cur)); sfx('click'); }
+    else if (c === 'KeyY') { G.state = 'daily'; sfx('click'); }
   } else if (s === 'shop') {
     if (c === 'Escape' || c === 'Backspace' || c === 'KeyM') { G.state = 'menu'; sfx('click'); }
     else if (c === 'ArrowRight' || c === 'Tab') { shopTab = (shopTab + 1) % TABS.length; sfx('click'); }
@@ -2492,6 +2569,17 @@ window.addEventListener('keydown', e => {
   } else if (s === 'modes') {
     if (c === 'Escape' || c === 'Backspace' || c === 'KeyG') { G.state = 'menu'; sfx('click'); }
     else if (/^(Digit|Numpad)[1-9]$/.test(c)) pickMode(Number(c.slice(-1)) - 1);
+  } else if (s === 'wiki') {
+    if (c === 'Escape' || c === 'Backspace' || c === 'KeyW' || c === 'KeyC') backFromSub();
+    else if (c === 'ArrowRight' || c === 'Tab') { wikiCat = (wikiCat + 1) % WIKI_CATS.length; wikiSel = 0; sfx('click'); }
+    else if (c === 'ArrowLeft') { wikiCat = (wikiCat + WIKI_CATS.length - 1) % WIKI_CATS.length; wikiSel = 0; sfx('click'); }
+  } else if (s === 'wikiv') {
+    if (c === 'Escape' || c === 'Backspace') { G.state = 'wiki'; sfx('click'); }
+    else if (c === 'ArrowRight') wikiStep(1);
+    else if (c === 'ArrowLeft') wikiStep(-1);
+  } else if (s === 'profiles' || s === 'daily') {
+    if (c === 'Escape' || c === 'Backspace') { G.state = 'menu'; sfx('click'); }
+    else if (s === 'daily' && c === 'Enter') startDaily();
   } else if (s === 'settings' || s === 'codex') {
     if (c === 'Escape' || c === 'Backspace' || c === 'KeyS' || c === 'KeyC') backFromSub();
   }
@@ -3279,16 +3367,18 @@ function drawMenu() {
   button(m.mode, 'Режим: ' + md.name, 'rgba(232,236,255,0.08)', true, md.c);
   button(m.diff, 'Сложность: ' + df.name, df.bg, true, df.c);
 
-  button(m.codex, 'Эволюции', 'rgba(255,90,209,0.16)', true, '#ff5ad1');
+  button(m.codex, 'Энциклопедия', 'rgba(255,90,209,0.16)', true, '#ff5ad1');
+  const pn = (PROF.list.find(p => p.id === PROF.cur) || { name: 'Профиль' }).name;
+  button(m.prof, pn, 'rgba(232,236,255,0.1)', true, COL.ink);
+  button(m.daily, dailyDone() ? 'Испытание ✓' : 'Испытание дня', dailyDone() ? 'rgba(92,255,157,0.16)' : 'rgba(255,209,102,0.2)', true, dailyDone() ? COL.green : COL.gold);
   button(m.settings, 'Настройки', 'rgba(232,236,255,0.1)', true, COL.ink);
-  const lines = isTouch
-    ? ['Зажми и тяни палец, чтобы двигаться', 'Рывок и пауза: кнопки на экране']
-    : ['Enter — играть, M — магазин, T — награды, H — сложность', 'S — настройки, C — эволюции, G — режим, WASD, пробел — рывок'];
-  lines.forEach((ln, i) => txt(ln, cx, top + 464 + i * 22, fitSize(ln, W - 40, 14, 600), COL.ink, 'center', 600));
-  const mbm = M.mbest[bestKey(md.id)];
-  if (mbm && mbm.score) txt('Рекорд ' + mbm.score + (mbm.time ? '   ·   лучшее время ' + Math.floor(mbm.time / 60) + ':' + String(Math.floor(mbm.time % 60)).padStart(2, '0') : ''), cx, top + 512, 15, COL.gold, 'center', 800);
+  const hint = isTouch ? 'Зажми и тяни палец. Рывок и пауза: кнопки на экране' : 'Enter играть · M магазин · G режимы · W энциклопедия · P профили · Y испытание';
+  txt(hint, cx, top + 503, fitSize(hint, W - 24, 13, 600), COL.ink, 'center', 600);
+  const mbm = M.mbest[bestKey(md.id)], tight = H - top < 570;
+  const rec = mbm && mbm.score ? 'Рекорд ' + mbm.score + (mbm.time ? '  ·  лучшее время ' + fmtT(mbm.time) : '') : '';
+  if (rec) txt(rec, cx, tight ? H - 14 : top + 526, fitSize(rec, W - 24, 14, 800), COL.gold, 'center', 800);
   txt(VERSION_LABEL, W - 10, H - 12, 12, COL.dim, 'right', 600);
-  txt('Герои ' + M.heroes.filter(Boolean).length + '/' + HEROES.length + ' · режимы ' + M.modes.filter(Boolean).length + '/' + MODES.length + ' · награды ' + Object.keys(M.ach).length + '/' + ACH.length, 10, H - 12, 11, COL.dim, 'left', 600);
+  if (!(rec && tight)) txt('Герои ' + M.heroes.filter(Boolean).length + '/' + HEROES.length + ' · режимы ' + M.modes.filter(Boolean).length + '/' + MODES.length + ' · награды ' + Object.keys(M.ach).length + '/' + ACH.length, 10, H - 12, 11, COL.dim, 'left', 600);
 }
 
 function drawShop() {
@@ -3371,6 +3461,7 @@ function drawPause() {
   dim();
   const L = pauseLayout(), p = G.p, pn = L.panel;
   txt('ПАУЗА', W / 2, L.top + 28, 40, '#fff');
+  button(L.wiki, 'Энциклопедия', 'rgba(255,90,209,0.18)', true, '#ff5ad1');
   rrect(pn.x, pn.y, pn.w, pn.h, 14, COL.panel, '#2c3055', 2);
   txt('Твоя сборка', pn.x + 14, pn.y + 16, 12, COL.dim, 'left', 800);
   const owned = WEAPON_ICONS.filter(([id]) => p.w[id] > 0);
@@ -3422,6 +3513,414 @@ function drawModes() {
   });
   listEnd(s);
   button(s.back, 'Назад', COL.cyan, true);
+}
+
+/* ───────────── энциклопедия ───────────── */
+const WIKI_CATS = ['Оружие', 'Пассивки', 'Враги', 'Боссы', 'Герои', 'Режимы', 'Прочее'];
+const Hh = t => ['h', t], Pp = t => ['p', t], Kk = (a, b) => ['k', a, String(b)], Bb = t => ['b', t];
+const fmtT = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const fmtLong = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ' ч ' + m + ' мин' : m + ' мин'; };
+const WDOC = {
+  orbit: ['Вокруг героя вращаются клинки. Всё, до чего они дотрагиваются, получает урон, поэтому подошедшие вплотную враги сами напарываются на лезвия.', 'Хорошо держит ближний бой. Эволюция вдвое увеличивает число клинков.'],
+  lightning: ['Молния бьёт в ближайшего врага и перескакивает по цепочке на соседних.', 'Лучше всего работает в густой толпе: чем теснее враги, тем длиннее цепь.'],
+  nova: ['Время от времени вокруг героя расходится ударная волна: она ранит, отбрасывает врагов и стирает вражеские пули.', 'Отличная страховка при окружении и против Стрелков.'],
+  shield: ['Щит поглощает один удар, после чего перезаряжается. Максимальный уровень равен 3.', 'Уровни ускоряют перезарядку. Эволюция «Эгида» добавляет мощную волну.'],
+  drone: ['Дрон летает рядом с героем и сам стреляет по врагам.', 'Не требует внимания, когда нужно уворачиваться.'],
+  boomerang: ['Диск летит вперёд, пробивая врагов, и возвращается к герою.', 'Полезен против врагов, выстроившихся в линию.'],
+  fire: ['За героем остаётся горящая земля, она жжёт врагов, которые по ней идут.', 'Двигайся кругами: враги сами тянутся за тобой в огонь.'],
+  mine: ['Герой оставляет на земле мины. Они взрываются, когда рядом оказываются враги.', 'Расставляй мины на пути отступления, когда убегаешь от толпы.'],
+  laser: ['Луч описывает дугу вокруг героя и испепеляет всё на пути. С 4 уровня лучей два, а после эволюции три.', 'Один из самых сильных вариантов против больших групп.'],
+  hole: ['Чёрная дыра стягивает врагов в одну точку и жжёт их.', 'Собирает толпу для оружия по площади: мин, ракет, метеоритов.'],
+  spear: ['Метает копья в ближайших врагов, копья пробивают насквозь.', 'Хороши против врагов, выстроившихся в линию.'],
+  frost: ['Ледяное поле вокруг героя замедляет и ранит врагов.', 'Даёт время на отступление и усиливает остальное оружие.'],
+  missile: ['Самонаводящиеся ракеты взрываются при ударе, урон идёт по площади.', 'Надёжны против разбегающихся врагов.'],
+  shotgun: ['Залп дроби веером по ближайшему врагу.', 'Эффективен на короткой дистанции, где дробь не успевает разойтись.'],
+  totem: ['Герой ставит тотем: враги рядом получают урон и замедляются.', 'Ставь тотем там, где собираешься удерживать позицию.'],
+  meteor: ['С неба падают метеориты на врагов вокруг, взрыв задевает всех рядом.', 'Хороши против плотных толп.'],
+  scythe: ['Широкий удар лунным серпом по ближайшему врагу.', 'Эволюция «Лунное затмение» бьёт почти по кругу.'],
+  toxin: ['Герой бросает флакон: ядовитое облако ранит и замедляет врагов внутри.', 'Хорош против медленных и крепких врагов.'],
+  tesla: ['Герой ставит башни, они бьют молнией по врагам вокруг.', 'Башни стоят на месте: ставь их там, где проходит толпа.']
+};
+const PCAP = { 'Мощные пули': 6, 'Крепкая броня': 6, 'Прочный костюм': 4, 'Меткий глаз': 5, 'Жажда знаний': 4, 'Реген-модуль': 4, 'Острые грани': 3, 'Критическая сила': 4, 'Вампиризм': 3, 'Сокровищница': 3, 'Золотая жила': 3 };
+const EN_DOC = {
+  grunt: ['Рядовой', 'Самый обычный враг: идёт прямо на тебя. Из них состоит основа любой волны.', 'Собирай их в толпу и бей по площади.'],
+  fast: ['Быстрый', 'Маленький и быстрый. Налетает первым и мгновенно сокращает дистанцию.', 'Хрупкий: хватает одного-двух попаданий.'],
+  tank: ['Танк', 'Крупный и медлительный, у него много здоровья и сильный удар.', 'Не подпускай близко: кружи вокруг и бей издалека.'],
+  shooter: ['Стрелок', 'Держится на расстоянии 150–230 пикселей и стреляет каждые 2–3 секунды.', 'Сближайся рывком или стирай пули Ударной волной.'],
+  charger: ['Таран', 'Замирает примерно на 0.6 секунды, затем несётся на тебя с огромной скоростью.', 'Уходи в сторону в момент разгона.'],
+  splitter: ['Делитель', 'После смерти рассыпается на Малышей.', 'Бей по площади, иначе Малыши облепят тебя.'],
+  bomber: ['Подрывник', 'Сам не бьёт. Подбегает ближе 64 пикселей, 0.7 секунды шипит и взрывается радиусом 80.', 'Убей до сближения или отойди: урон получает только тот, кто рядом.'],
+  mini: ['Малыш', 'Слабый и быстрый осколок Делителя.', 'Умирает от любого попадания.'],
+  ghost: ['Призрак', 'Каждые 2–3 секунды становится неосязаемым на 1.5 секунды: оружие его не берёт, зато он летит на 50% быстрее.', 'Не трать урон впустую: дождись, когда он снова станет твёрдым.'],
+  bat: ['Летучая мышь', 'Летает зигзагами. Приходит стаями во время события «Стая».', 'Хрупкие, но их много: нужна площадь.'],
+  goblin: ['Золотой гоблин', 'Не атакует. Убегает от героя и исчезает через 14 секунд. Из него падают искры, опыт и сундук.', 'Догоняй рывком или лови дальнобойным оружием.']
+};
+const BOSS_DOC = [
+  'Ходит прямо на тебя. Когда здоровья остаётся меньше половины, ускоряется в 1.5 раза.',
+  'Каждые 5 секунд (в ярости 3.5) призывает четырёх Рядовых.',
+  'Медленный. Каждые 3.2 секунды (в ярости 2.2) выпускает вращающееся кольцо из 14 пуль.',
+  'Замирает на 0.8 секунды, затем делает рывок на огромной скорости.',
+  'Стреляет вращающейся спиралью. В ярости стреляет двойной.',
+  'Телепортируется к тебе и бьёт.'
+];
+let WIKI_C = null;
+function wikiData() {
+  if (WIKI_C) return WIKI_C;
+  const wic = Object.fromEntries(WEAPON_ICONS);
+  const evoOf = id => EVOS.find(e => e.w === id);
+  const cats = WIKI_CATS.map(() => []);
+  const blasterCards = UPGRADES.filter(u => u.kind === 'blaster');
+  cats[0].push({
+    title: 'Бластер', color: COL.cyan, sub: () => 'Стартовое оружие каждого героя', badge: () => '',
+    doc: () => [Hh('Как работает'), Pp('Стартовое оружие. Стреляет само по ближайшему врагу, героем остаётся только двигаться и выбирать улучшения.'),
+      Hh('Улучшения бластера')].concat(blasterCards.map(u => Bb(u.title + ': ' + u.desc() + (PCAP[u.title] ? ' (до ' + PCAP[u.title] + ' раз)' : ''))))
+      .concat([Hh('Совет'), Pp('Бластер слабеет к поздней игре. Собирай оружие по площади и берись за эволюции.')])
+  });
+  UPGRADES.filter(u => u.kind === 'weapon').forEach(u => {
+    const id = u.wid, ev = evoOf(id), d = WDOC[id] || ['', ''];
+    cats[0].push({
+      title: u.title, color: wic[id] || COL.gold,
+      sub: () => 'Макс. уровень ' + u.maxLv + (ev ? ' · эволюция «' + ev.title + '»' : ''),
+      badge: () => (ev && M.evos[ev.id] ? '★' : ''),
+      doc: () => {
+        const L = [Hh('Как работает'), Pp(d[0]), Hh('Прокачка'), Kk('Уровни', '1–' + u.maxLv),
+          Kk('Новое оружие', u.desc({ w: {} })), Kk('Каждый уровень', u.desc({ w: { [id]: 1 } }))];
+        if (ev) {
+          L.push(Hh('Эволюция: ' + ev.title), Pp(ev.desc), Kk('Рецепт', WNAMES[id] + ' ' + ev.wmax + ' ур. + «' + ev.need + '»'),
+            Kk('Статус', M.evos[ev.id] ? 'получена ★' : 'ещё не получена'),
+            Pp('«Знание рецептов» в магазине: 1 ур. даёт эволюцию на уровень раньше, 2 ур. убирает требование к пассивке.'),
+            Hh('Ранги эволюции'), Pp('После эволюции в выборе появляются ранги I–III. Каждый даёт +12% урона оружия и особое усиление:'));
+          (RANK_PERKS[id] || []).forEach((t, i) => L.push(Bb('Ранг ' + ROMAN[i + 1] + ': ' + t)));
+        }
+        L.push(Hh('Совет'), Pp(d[1]), Kk('Брал в забегах', M.wuse[id] || 0));
+        return L;
+      }
+    });
+  });
+  const pass = UPGRADES.filter(u => u.kind !== 'weapon').concat([FALLBACK]);
+  pass.forEach(u => {
+    const ks = KIND_STYLE[u.kind], needFor = EVOS.filter(e => e.need === u.title);
+    cats[1].push({
+      title: u.title, color: ks.c, sub: () => u.desc(), badge: () => '',
+      doc: () => {
+        const L = [Hh('Что даёт'), Pp(u.desc()), Kk('Тип', u.kind === 'blaster' ? 'улучшение бластера' : 'пассивное улучшение')];
+        if (PCAP[u.title]) L.push(Kk('Максимум', PCAP[u.title] + ' раз за забег'));
+        if (u === FALLBACK) L.push(Pp('Выпадает, когда все остальные улучшения уже получены.'));
+        if (needFor.length) {
+          L.push(Hh('Нужно для эволюций'));
+          needFor.forEach(e => L.push(Bb(e.title + ' (' + WNAMES[e.w] + ' ' + e.wmax + ' ур.)' + (M.evos[e.id] ? ' ★' : ''))));
+        }
+        return L;
+      }
+    });
+  });
+  const spawn = {}; SPAWN_TABLE.forEach(s => { spawn[s[0]] = s; });
+  Object.keys(EN_DOC).forEach(k => {
+    const b = ENEMY_TYPES[k], d = EN_DOC[k];
+    cats[2].push({
+      title: d[0], color: b.color, sub: () => d[1], badge: () => (M.bestiary[k] ? '×' + M.bestiary[k] : ''),
+      doc: () => {
+        const L = [Hh('Описание'), Pp(d[1]), Hh('Характеристики'),
+          Kk('Прочность', b.hp + ' (база, растёт со временем)'), Kk('Скорость', b.speed + ' пикс/с'),
+          Kk('Урон', b.dmg ? b.dmg + ' (база, растёт со временем)' : k === 'bomber' ? 'только взрыв' : 'не атакует'),
+          Kk('Опыт', b.xp), Kk('Размер', 'радиус ' + b.r)];
+        if (spawn[k]) L.push(Kk('Появляется', 'с ' + fmtT(spawn[k][1]) + ' (вес ' + spawn[k][2] + ')'));
+        else L.push(Kk('Появляется', k === 'mini' ? 'из Делителей' : k === 'bat' ? 'в событии «Стая»' : 'в событиях'));
+        L.push(Hh('Совет'), Pp(d[2]), Kk('Побеждено', M.bestiary[k] || 0));
+        return L;
+      }
+    });
+  });
+  BOSS_NAMES.forEach((nm, i) => {
+    cats[3].push({
+      title: nm, color: BOSS_COLORS[i], sub: () => BOSS_DOC[i], badge: () => (M.bestiary['boss' + i] ? '×' + M.bestiary['boss' + i] : ''),
+      doc: () => [Hh('Поведение'), Pp(BOSS_DOC[i]),
+        Hh('Общее для боссов'), Bb('Появляются по очереди, по кругу: ' + BOSS_NAMES.join(', ') + '.'),
+        Bb('Каждый следующий босс крепче предыдущего.'), Bb('После смерти оставляют сундук (+1 выбор улучшения).'),
+        Bb('Острые грани и эволюции помогают бить боссов сильнее.'),
+        Kk('Побеждено', M.bestiary['boss' + i] || 0)]
+    });
+  });
+  HEROES.forEach((h, i) => {
+    cats[4].push({
+      title: h.name, color: h.color, sub: () => h.desc, badge: () => (M.heroes[i] ? '' : 'закрыт'),
+      doc: () => [Hh('Особенности'), Pp(h.desc), Kk('Цена', h.cost ? h.cost + ' искр' : 'бесплатно'),
+        Kk('Статус', M.heroes[i] ? (M.hero === i ? 'открыт, выбран' : 'открыт') : 'закрыт')]
+    });
+  });
+  MODES.forEach((m, i) => {
+    cats[5].push({
+      title: m.name, color: m.c, sub: () => m.desc, badge: () => (M.modes[i] ? '' : 'закрыт'),
+      doc: () => {
+        const L = [Hh('Описание'), Pp(m.desc), Hh('Правила'),
+          Kk('Здоровье врагов', '×' + m.hpMul), Kk('Получаемый опыт', '×' + m.xpMul), Kk('Искры', '×' + m.coin),
+          Kk('Число врагов', '×' + m.spawnMul), Kk('Первый босс', fmtT(m.boss0)), Kk('Босс каждые', m.bossEvery + ' с')];
+        if (m.time !== 1) L.push(Kk('Время идёт', '×' + m.time));
+        if (m.dmgMul) L.push(Kk('Урон врагов', '×' + m.dmgMul));
+        if (m.size) L.push(Kk('Размер врагов', '×' + m.size));
+        if (m.noheal) L.push(Kk('Лечение', 'нет регенерации и аптечек'));
+        L.push(Kk('Цена', m.cost ? m.cost + ' искр' : 'бесплатно'), Kk('Статус', M.modes[i] ? 'открыт' : 'закрыт'));
+        const rec = [];
+        DIFF.forEach((d, di) => { const b = M.mbest[di === 1 ? m.id : m.id + '@' + di]; if (b && b.score) rec.push(Kk(d.name, b.score + ' очков, ' + fmtT(b.time))); });
+        if (rec.length) L.push(Hh('Твои рекорды'), ...rec);
+        return L;
+      }
+    });
+  });
+  const O = cats[6], add = (title, color, sub, doc, badge) => O.push({ title, color, sub: () => sub, doc, badge: badge || (() => '') });
+  add('Сложности', COL.pink, '6 уровней: от Лёгкой до Бездны', () => [Pp('Сложность выбирается в меню (кнопка или H). Чем она выше, тем крепче и злее враги, но тем больше искр за забег.'),
+    Hh('Список')].concat(DIFF.map((d, i) => Bb(d.name + ': здоровье врагов ×' + d.hp + ', урон ×' + d.dmg + ', искры ×' + d.coin + (d.spd ? ', скорость ×' + d.spd : '') + ', ярость с ' + fmtT(ENRAGE[i])))));
+  add('Ярость', '#ff4d4d', 'Враги звереют, если забег затянулся', () => [Pp('Когда время забега превышает порог сложности, начинается ярость. Каждую минуту после этого враги получают +50% здоровья и +30% урона, ускоряются, а темнота начинает наносить урон.'),
+    Pp('Это нужно, чтобы даже самая сильная сборка рано или поздно проиграла, а забег закончился результатом.'),
+    Hh('Порог по сложностям')].concat(DIFF.map((d, i) => Kk(d.name, fmtT(ENRAGE[i]))))
+    .concat([Pp('Чтобы дожить до конца, режим «Марафон» и «Спринт» заканчиваются раньше порога.')]));
+  add('Адаптивная сложность', COL.cyan, 'Враги подстраиваются под твой урон', () => [Pp('Если твой урон намного выше ожидаемого для этого момента, здоровье врагов растёт быстрее (до ×60). Так поздняя игра остаётся сложной, даже когда сборка собрана идеально.'),
+    Bb('Это незаметно в начале забега и чувствуется ближе к 10-й минуте.'), Bb('Чем выше сложность, тем сильнее подстройка.')]);
+  add('Эволюции и ранги', '#ff5ad1', EVOS.filter(e => M.evos[e.id]).length + ' из ' + EVOS.length + ' открыто', () => [Pp('Оружие максимального уровня плюс нужная пассивка превращаются в эволюцию. После эволюции можно прокачивать ранги I–III.'),
+    Hh('Все эволюции')].concat(EVOS.map(e => Bb((M.evos[e.id] ? '★ ' : '') + e.title + ': ' + WNAMES[e.w] + ' ' + e.wmax + ' ур. + ' + e.need))),
+    () => EVOS.filter(e => M.evos[e.id]).length + '/' + EVOS.length);
+  add('Кристаллы и предметы', COL.green, 'Что падает с врагов', () => [Pp('Из убитых врагов выпадают кристаллы. Подбирать их надо, подойдя вплотную, или с помощью магнита.'),
+    Bb('Кристалл опыта: даёт опыт, из опыта растёт уровень.'),
+    Bb('Сердце: лечит 20 HP. Не выпадает в режиме «Хардкор».'),
+    Bb('Магнит: притягивает к тебе все кристаллы на арене.'),
+    Bb('Бомба: взрыв в радиусе 340 пикселей, врагов бьёт сильно, боссов слабо. Выпадает редко, не чаще раза в 50 секунд.'),
+    Bb('Монета: искры, которые остаются после забега. Падают из золотых гоблинов.'),
+    Bb('Сундук: +1 выбор улучшения. Падает из боссов и из элит.'), Pp('Шанс бонусов растёт с «Золотой жилой» и «Удачей» в магазине.')]);
+  add('Элитные враги', COL.gold, 'Враги в золотом кольце', () => [Pp('Начиная с 1-й минуты, у обычных врагов есть шанс стать элитой. Шанс растёт со временем, максимум 12%.'),
+    Kk('Здоровье', '×3'), Kk('Размер', '×1.3'), Kk('Опыт', '×3'), Kk('Урон', '×1.2'),
+    Pp('Элита оставляет сундук, но не чаще раза в 30 секунд. Малыши, Гоблины и Летучие мыши элитами не бывают. «Острые грани» усиливают урон по элитам.'),
+    Kk('Побеждено', M.bestiary.elite || 0)]);
+  add('События', '#ffb347', 'Случайные сюрпризы в забеге', () => [Pp('Время от времени в забеге случается событие.'),
+    Bb('Стая: рой Летучих мышей.'), Bb('Гоблин: появляется Золотой гоблин.'), Bb('Сокровища: сразу четыре Золотых гоблина.'),
+    Bb('Метеоритный дождь: с неба падают метеориты (после 1-й минуты).'), Bb('Кольцо: 22 врага окружают героя (после 100-й секунды). Прорывайся рывком.')]);
+  add('Мутаторы Хаоса', '#c58bff', 'Правила, которые меняются каждую минуту', () => [Pp('В режиме «Хаос» каждую минуту добавляется новый мутатор.')].concat(MUTS.map(m => Bb(m.name + ': ' + m.desc))));
+  add('Слоты оружия', COL.gold, 'Сколько оружия можно держать', () => [Pp('В забеге можно носить до 6 видов оружия (бластер не считается). Два дополнительных слота продаются в магазине.'),
+    Kk('Сейчас', wSlots() + ' слотов'), Pp('Когда слоты заняты, новое оружие не предлагается, остаётся улучшать то, что уже есть.')]);
+  add('Искры и магазин', COL.gold, 'Куда тратить искры', () => [Pp('Искры начисляются после забега. Их количество зависит от времени, убийств, боссов, сложности и режима. Тратятся они в магазине.')].concat(
+    SHOP.map(it => Bb(it.name + ': ' + it.desc + (it.max ? ' (максимум ' + it.max + ' ур.)' : '')))).concat([Pp('Во вкладках «Следы» и «Пули» продаётся косметика.')]));
+  add('Зоны', COL.cyan, 'Арена меняет цвет каждые 2 минуты', () => [Pp('Каждые 2 минуты арена переходит в новую зону. Это только внешний вид, сложность растёт плавно.')].concat(STAGE_NAMES.map((n, i) => Kk(fmtT(i * 120), n))));
+  add('Управление', COL.green, 'Телефон и клавиатура', () => [Hh('Телефон'), Bb('Палец слева: плавающий джойстик, подставляется там, где коснёшься.'),
+    Bb('Кнопка рывка справа (в режиме левши слева): короткая неуязвимость и быстрый уход от удара.'), Bb('Улучшения выбираются касанием по карточке.'),
+    Hh('Клавиатура'), Bb('WASD или стрелки: движение. Пробел: рывок.'), Bb('P или Esc: пауза. 1, 2, 3: выбор улучшения. R: обновить выбор, X: пропустить.'),
+    Bb('В меню: Enter: играть, M: магазин, G: режимы, T: награды, H: сложность, W: энциклопедия, P: профили, Y: испытание дня, S: настройки.')]);
+  add('Сохранение и профили', COL.cyan, 'Прогресс и забег не пропадают', () => [Pp('Забег сохраняется каждые 10 секунд и при сворачивании, поэтому из меню можно вернуться через «Продолжить».'),
+    Pp('Профили хранят прогресс отдельно: искры, героев, награды и рекорды. Они лежат в памяти этого браузера. Чтобы перенести прогресс на другое устройство, открой «Настройки» → «Копировать сохранение», а на другом устройстве «Загрузить сохранение».'),
+    Kk('Активный профиль', (PROF.list.find(p => p.id === PROF.cur) || { name: '' }).name)]);
+  add('Испытание дня', '#ffd166', 'Новый режим и сложность каждый день', () => { const d = dailyInfo(); return [Pp('Каждый день игра выбирает один режим и сложность, одинаковые для всех. За прохождение первый раз в день даёт бонус искр.'),
+    Bb('Нужно продержаться 4 минуты или победить в режиме.'), Bb('Бонус растёт с каждым днём серии (до +500).'),
+    Kk('Сегодня', MODES[d.mode].name + ', ' + DIFF[d.diff].name), Kk('Награда', d.reward + ' искр'), Kk('Серия', M.dailyStreak + ' дн.'), Kk('Пройдено всего', M.dailyTotal)]; });
+  add('Награды', COL.gold, ACH.filter(a => M.ach[a.id]).length + ' из ' + ACH.length + ' получено', () => [Pp('Награды открываются сами и дают искры.')].concat(ACH.map(a => Bb((M.ach[a.id] ? '✓ ' : '') + a.name + ': ' + a.desc + ' (+' + a.c + ')'))),
+    () => ACH.filter(a => M.ach[a.id]).length + '/' + ACH.length);
+  add('Рекорды и статистика', COL.cyan, 'Твои достижения в цифрах', () => {
+    const st = M.stats, L = [Hh('Всего'), Kk('Забегов', st.runs), Kk('Убито врагов', st.kills), Kk('Боссов', st.bosses), Kk('Время в игре', fmtLong(st.time)), Kk('Макс. уровень', st.lvl),
+      Hh('Рекорды'), Kk('Лучший счёт', M.best), Kk('Дольше всего', fmtT(M.bestTime))];
+    const used = Object.keys(M.wuse).filter(k => WNAMES[k]).sort((a, b) => M.wuse[b] - M.wuse[a]).slice(0, 5);
+    if (used.length) { L.push(Hh('Любимое оружие')); used.forEach(k => L.push(Kk(WNAMES[k], M.wuse[k] + ' раз'))); }
+    return L;
+  });
+  WIKI_C = cats;
+  return cats;
+}
+let wikiCat = 0, wikiSel = 0, wvCache = null;
+const wikiList = () => wikiData()[wikiCat];
+function wikiTabs() {
+  const w = Math.min(W - 24, 560), cols = W < 560 ? 4 : 7, rows = Math.ceil(WIKI_CATS.length / cols), tw = w / cols;
+  return { tabs: WIKI_CATS.map((_, i) => ({ x: (W - w) / 2 + (i % cols) * tw + 2, y: 10 + 78 + Math.floor(i / cols) * 34, w: tw - 4, h: 30 })), extra: rows * 34 - 6 };
+}
+function wikiLayout() {
+  const t = wikiTabs(), l = listLayout(wikiList().length, t.extra, 'wiki' + wikiCat);
+  l.tabs = t.tabs;
+  return l;
+}
+function buildWv(en, key, cw) {
+  const items = []; let y = 4;
+  for (const ln of en.doc()) {
+    const k = ln[0];
+    ctx.font = '600 14px ' + FONT;
+    if (k === 'h') { y += 10; items.push({ k, t: ln[1], y }); y += 26; }
+    else if (k === 'p') { const ls = wrapLines(ln[1], cw); items.push({ k, ls, y }); y += ls.length * 20 + 6; }
+    else if (k === 'b') { const ls = wrapLines(ln[1], cw - 18); items.push({ k, ls, y }); y += ls.length * 20 + 4; }
+    else { const kw = Math.min(150, cw * 0.4), ls = wrapLines(ln[2], cw - kw); items.push({ k, a: ln[1], ls, kw, y }); y += Math.max(1, ls.length) * 20 + 4; }
+  }
+  return { key, W, items, total: y };
+}
+function wvLayout() {
+  const top = 10, cw = Math.min(W - 32, 520), x0 = (W - cw) / 2, list = wikiList();
+  wikiSel = clamp(wikiSel, 0, list.length - 1);
+  const key = 'wv' + wikiCat + '_' + wikiSel, entry = list[wikiSel];
+  if (!wvCache || wvCache.key !== key || wvCache.W !== W) wvCache = buildWv(entry, key, cw);
+  const view = { x: 0, y: top + 80, w: W, h: H - 66 - (top + 80) };
+  const maxS = Math.max(0, wvCache.total + 12 - view.h), sc = clamp(scrollMap[key] || 0, 0, maxS);
+  scrollMap[key] = sc;
+  return { top, view, maxS, sc, key, rows: [], entry, cache: wvCache, x0, cw, n: list.length,
+    back: { x: W / 2 - 100, y: H - 58, w: 200, h: 44 }, prev: { x: 30, y: top + 38, r: 18, hit: 30 }, next: { x: W - 30, y: top + 38, r: 18, hit: 30 } };
+}
+function wikiStep(d) {
+  const n = wikiList().length;
+  wikiSel = (wikiSel + d + n) % n; wvCache = null; sfx('click');
+}
+function openWiki(back) { G.back = back; G.state = 'wiki'; wvCache = null; sfx('click'); }
+function drawWiki() {
+  const s = wikiLayout(), top = s.top, list = wikiList();
+  txt('ЭНЦИКЛОПЕДИЯ', W / 2, top + 36, 30, '#ff5ad1');
+  txt(list.length + ' записей в разделе', W / 2, top + 62, 13, COL.dim, 'center', 600);
+  s.tabs.forEach((t, i) => {
+    const on = i === wikiCat;
+    rrect(t.x, t.y, t.w, t.h, 10, on ? 'rgba(255,90,209,0.25)' : COL.panel, on ? '#ff5ad1' : '#2c3055', 2);
+    txt(WIKI_CATS[i], t.x + t.w / 2, t.y + t.h / 2 + 1, fitSize(WIKI_CATS[i], t.w - 8, 14, 800), on ? '#fff' : COL.dim);
+  });
+  listBegin(s);
+  list.forEach((en, i) => {
+    const r = s.rows[i];
+    if (r.y > s.view.y + s.view.h || r.y + r.h < s.view.y) return;
+    rrect(r.x, r.y, r.w, r.h, 12, COL.panel, '#2c3055', 2);
+    disc(r.x + 22, r.y + r.h / 2, 9, en.color);
+    const b = en.badge(), bw = b ? 52 : 14;
+    txt(en.title, r.x + 42, r.y + r.h * 0.345, fitSize(en.title, r.w - 42 - bw, 17, 800), '#fff', 'left');
+    const sub = en.sub();
+    txt(sub, r.x + 42, r.y + r.h * 0.71, fitSize(sub, r.w - 42 - bw, 12, 600), COL.dim, 'left', 600);
+    if (b) txt(b, r.x + r.w - 14, r.y + r.h / 2, b === '★' ? 20 : 13, b === '★' ? COL.gold : COL.dim, 'right', 800);
+  });
+  listEnd(s);
+  button(s.back, 'Назад', COL.cyan, true);
+}
+function drawWikiV() {
+  const s = wvLayout(), en = s.entry, top = s.top, c = s.cache;
+  txt(en.title, W / 2, top + 30, fitSize(en.title, W - 120, 28, 800), en.color);
+  txt(WIKI_CATS[wikiCat] + ' · ' + (wikiSel + 1) + ' / ' + s.n, W / 2, top + 60, 13, COL.dim, 'center', 600);
+  [[s.prev, -1], [s.next, 1]].forEach(([b, d]) => {
+    disc(b.x, b.y, b.r, 'rgba(232,236,255,0.06)', 'rgba(232,236,255,0.4)', 2);
+    ctx.beginPath(); ctx.moveTo(b.x - d * 4, b.y - 8); ctx.lineTo(b.x + d * 5, b.y); ctx.lineTo(b.x - d * 4, b.y + 8);
+    ctx.lineWidth = 3; ctx.strokeStyle = COL.ink; ctx.stroke();
+  });
+  listBegin(s);
+  const vy = s.view.y - s.sc;
+  c.items.forEach(it => {
+    const y = vy + it.y;
+    if (y > s.view.y + s.view.h + 40 || y < s.view.y - 200) return;
+    if (it.k === 'h') {
+      txt(it.t, s.x0, y + 8, 16, en.color, 'left', 800);
+      ctx.globalAlpha = 0.35; ctx.fillStyle = en.color; ctx.fillRect(s.x0, y + 22, s.cw, 1); ctx.globalAlpha = 1;
+    } else if (it.k === 'p') it.ls.forEach((ln, i) => txt(ln, s.x0, y + 10 + i * 20, 14, COL.ink, 'left', 600));
+    else if (it.k === 'b') {
+      disc(s.x0 + 5, y + 10, 2.5, en.color);
+      it.ls.forEach((ln, i) => txt(ln, s.x0 + 18, y + 10 + i * 20, 14, COL.ink, 'left', 600));
+    } else {
+      txt(it.a, s.x0, y + 10, 14, COL.dim, 'left', 600);
+      it.ls.forEach((ln, i) => txt(ln, s.x0 + it.kw, y + 10 + i * 20, 14, '#fff', 'left', 800));
+    }
+  });
+  listEnd(s);
+  button(s.back, 'К списку', COL.cyan, true);
+}
+
+/* ───────────── профили ───────────── */
+let profSel = 0, armDel = -99;
+function saveProf() { try { localStorage.setItem('ns_profiles', JSON.stringify(PROF)); } catch (e) { /* ничего */ } }
+function profSummary(id) {
+  let m = M;
+  if (id !== PROF.cur) { try { m = JSON.parse(localStorage.getItem(keyMeta(id)) || '{}') || {}; } catch (e) { m = {}; } }
+  const st = m.stats || {};
+  return { coins: m.coins | 0, best: m.best | 0, time: st.time | 0, runs: st.runs | 0 };
+}
+function profLayout() {
+  const l = listLayout(PROF.list.length, 0, 'profiles', 52), w = Math.min(W - 24, 480), bw = (w - 18) / 4, y = l.back.y - 50;
+  l.btns = ['go', 'new', 'name', 'del'].map((k, i) => ({ k, x: (W - w) / 2 + i * (bw + 6), y, w: bw, h: 40 }));
+  return l;
+}
+function profNew() {
+  if (PROF.list.length >= 6) { toast('Максимум 6 профилей'); sfx('nope'); return; }
+  let n = PROF.list.length + 1;
+  while (PROF.list.some(p => p.name === 'Игрок ' + n)) n++;
+  PROF.list.push({ id: 'p' + Date.now().toString(36), name: 'Игрок ' + n });
+  profSel = PROF.list.length - 1; saveProf(); sfx('buy'); toast('Профиль создан. Нажми «Войти»');
+}
+function profRename() {
+  const p = PROF.list[profSel]; if (!p) return;
+  let nm = null; try { nm = prompt('Имя профиля', p.name); } catch (e) { /* ничего */ }
+  nm = nm ? nm.trim().slice(0, 14) : '';
+  if (!nm) { toast('Имя не изменено'); sfx('nope'); return; }
+  p.name = nm; saveProf(); sfx('click');
+}
+function profSwitch() {
+  const p = PROF.list[profSel]; if (!p) return;
+  if (p.id === PROF.cur) { toast('Этот профиль уже активен'); sfx('nope'); return; }
+  saveMeta(); PROF.cur = p.id; saveProf(); location.reload();
+}
+function profDelete() {
+  const p = PROF.list[profSel]; if (!p) return;
+  if (p.id === PROF.cur) { toast('Активный профиль удалить нельзя'); sfx('nope'); return; }
+  if (uiTime - armDel < 3) {
+    try { localStorage.removeItem(keyMeta(p.id)); localStorage.removeItem(keyRun(p.id)); } catch (e) { /* ничего */ }
+    PROF.list.splice(profSel, 1); profSel = Math.min(profSel, PROF.list.length - 1); armDel = -99;
+    saveProf(); sfx('buy'); toast('Профиль удалён');
+  } else { armDel = uiTime; sfx('click'); toast('Нажми ещё раз, чтобы удалить «' + p.name + '»'); }
+}
+function drawProfiles() {
+  const s = profLayout(), top = s.top;
+  txt('ПРОФИЛИ', W / 2, top + 36, 32, COL.cyan);
+  txt('Отдельный прогресс для каждого игрока', W / 2, top + 62, 14, COL.dim, 'center', 600);
+  const note = 'Между устройствами: Настройки → Копировать сохранение';
+  txt(note, W / 2, top + 82, fitSize(note, W - 32, 12, 600), COL.dim, 'center', 600);
+  listBegin(s);
+  PROF.list.forEach((p, i) => {
+    const r = s.rows[i], cur = p.id === PROF.cur, sel = i === profSel, sm = profSummary(p.id);
+    rrect(r.x, r.y, r.w, r.h, 12, sel ? 'rgba(125,249,255,0.12)' : COL.panel, sel ? COL.cyan : '#2c3055', 2);
+    txt(p.name, r.x + 16, r.y + r.h * 0.345, fitSize(p.name, r.w - 120, 17, 800), '#fff', 'left');
+    const sub = sm.coins + ' искр · рекорд ' + sm.best + ' · ' + fmtLong(sm.time);
+    txt(sub, r.x + 16, r.y + r.h * 0.71, fitSize(sub, r.w - 32, 12, 600), COL.dim, 'left', 600);
+    if (cur) txt('активен', r.x + r.w - 14, r.y + r.h * 0.345, 12, COL.green, 'right', 800);
+  });
+  listEnd(s);
+  const lab = { go: 'Войти', new: 'Новый', name: 'Имя', del: uiTime - armDel < 3 ? 'Точно?' : 'Удалить' }, col = { go: COL.green, new: COL.cyan, name: COL.gold, del: COL.pink };
+  s.btns.forEach(b => button(b, lab[b.k], col[b.k], true));
+  button(s.back, 'Назад', COL.cyan, true);
+}
+
+/* ───────────── испытание дня ───────────── */
+const dayFmt = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const dayStr = () => dayFmt(new Date());
+function dayShift(s, n) { const a = s.split('-').map(Number); return dayFmt(new Date(a[0], a[1] - 1, a[2] + n)); }
+function dailyInfo(day) {
+  day = day || dayStr();
+  let h = 7;
+  for (let i = 0; i < day.length; i++) h = (Math.imul(h, 31) + day.charCodeAt(i)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = (h ^ (h >>> 13)) >>> 0;
+  const pool = [1, 1, 2, 2, 3, 3, 4], di = pool[(h >>> 8) % pool.length];
+  return { day, mode: h % MODES.length, diff: di, reward: 300 + 120 * di };
+}
+let dailyRun = false, dailyPendKeep = null;
+function dailyDone() { return M.dailyDay === dayStr(); }
+function startDaily() {
+  const d = dailyInfo();
+  restoreDaily();
+  dailyPendKeep = { mode: M.mode, diff: M.diff };
+  M.mode = d.mode; M.diff = d.diff; dailyRun = true;
+  startGame();
+}
+function restoreDaily() {
+  if (G && G.dailyKeep) { M.mode = G.dailyKeep.mode; M.diff = G.dailyKeep.diff; G.dailyKeep = null; saveMeta(); }
+}
+function dailyLayout() {
+  const top = H < 600 ? 0 : (H - 540) / 2, cw = Math.min(W - 32, 380), cx = W / 2;
+  return { top, panel: { x: cx - cw / 2, y: top + 100, w: cw, h: 260 }, start: { x: cx - 130, y: top + 380, w: 260, h: 52 }, back: { x: cx - 100, y: top + 446, w: 200, h: 44 } };
+}
+function drawDaily() {
+  const l = dailyLayout(), p = l.panel, d = dailyInfo(), md = MODES[d.mode], df = DIFF[d.diff], done = dailyDone(), cx = W / 2;
+  txt('ИСПЫТАНИЕ ДНЯ', cx, l.top + 40, fitSize('ИСПЫТАНИЕ ДНЯ', W - 40, 32, 800), COL.gold);
+  txt(d.day, cx, l.top + 72, 14, COL.dim, 'center', 600);
+  rrect(p.x, p.y, p.w, p.h, 16, COL.panel, md.c, 2.5);
+  txt(md.name, cx, p.y + 34, fitSize(md.name, p.w - 30, 28, 800), md.c);
+  ctx.font = '600 14px ' + FONT;
+  wrapLines(md.desc, p.w - 40).slice(0, 3).forEach((ln, i) => txt(ln, cx, p.y + 66 + i * 19, 14, COL.dim, 'center', 600));
+  txt('Сложность: ' + df.name, cx, p.y + 138, 18, df.c, 'center', 800);
+  txt('Награда: ' + d.reward + ' искр + серия', cx, p.y + 170, 16, COL.gold, 'center', 800);
+  txt('Серия: ' + M.dailyStreak + ' дн. · пройдено ' + M.dailyTotal, cx, p.y + 198, 14, COL.dim, 'center', 600);
+  const cond = 'Продержись 4:00 или победи';
+  txt(cond, cx, p.y + 228, fitSize(cond, p.w - 30, 14, 600), COL.ink, 'center', 600);
+  if (done) { txt('Сегодня уже пройдено ✓', cx, l.start.y - 14, 14, COL.green, 'center', 800); }
+  button(l.start, done ? 'Играть ещё раз (без награды)' : 'НАЧАТЬ', done ? 'rgba(92,255,157,0.5)' : COL.green, true);
+  button(l.back, 'Назад', COL.cyan, true);
 }
 
 function drawCodex() {
@@ -3534,13 +4033,17 @@ function drawRecap() {
 function draw() {
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   ctx.globalAlpha = 1;
-  const si = (G.state === 'menu' || G.state === 'shop' || G.state === 'ach' || G.state === 'settings' || G.state === 'codex' || G.state === 'modes') ? 0 : Math.min(STAGES.length - 1, Math.floor(G.t / 120));
+  const si = ({ menu: 1, shop: 1, ach: 1, settings: 1, codex: 1, modes: 1, wiki: 1, wikiv: 1, profiles: 1, daily: 1 })[G.state] ? 0 : Math.min(STAGES.length - 1, Math.floor(G.t / 120));
   drawBackdrop(si);
   if (G.state === 'menu') { drawMenu(); drawToasts(H - 60); return; }
   if (G.state === 'shop') { drawShop(); drawToasts(H - 60); return; }
   if (G.state === 'ach') { drawAch(); return; }
   if (G.state === 'settings') { drawSettings(); drawToasts(H - 60); return; }
   if (G.state === 'codex') { drawCodex(); return; }
+  if (G.state === 'wiki') { drawWiki(); return; }
+  if (G.state === 'wikiv') { drawWikiV(); return; }
+  if (G.state === 'profiles') { drawProfiles(); drawToasts(H - 124); return; }
+  if (G.state === 'daily') { drawDaily(); drawToasts(H - 60); return; }
   if (G.state === 'modes') { drawModes(); drawToasts(H - 60); return; }
 
   ctx.save();
@@ -3613,16 +4116,17 @@ function frame(now) {
 
 resize();
 G = newGame();
+if (!M.v13) { M.v13 = true; saveMeta(); G.toasts.push({ s: 'Новое в 13.0: энциклопедия, профили, испытание дня', t: 6 }); }
 if (refundNote) G.toasts.push({ s: 'Скины и арены убраны. Возврат: +' + refundNote + ' искр', t: 6 });
 window.__neonSurvivors = {
   get G() { return G; }, get M() { return M; }, input, frame, resize,
   layoutUI, menuLayout, shopLayout, achLayout, cardRects, startGame, spawnEnemy, castLightning, UPGRADES, HEROES, hurt, settleRun, SHOP, SKINS, TRAILS, shopRows, shopAct, revive, setTab: t => { shopTab = t; }, updateWeapons2, drawBackdrop, ARENAS, BULLETS, scrollMap, curList, listTap,
+  wikiData, WIKI_CATS, PROF, dailyInfo, startDaily, profNew, profDelete, profSwitch, wvLayout, wikiLayout, profLayout, dailyLayout, setWiki: (c, i) => { wikiCat = c; wikiSel = i; wvCache = null; }, setProfSel: i => { profSel = i; },
   size: () => ({ W, H }), saveRun, resumeRun, quitRun, endRun, hasSavedRun, bankSavedRun, runCoins, enrageT, shopTabs: () => TABS, TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta, MODES, MUTS, pickMode, addMut, win, S, reroll, skipLevel, pauseLayout, levelBtns, listLayout, SET_ROWS
 };
 requestAnimationFrame(frame);
 })();
 </script>
-
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

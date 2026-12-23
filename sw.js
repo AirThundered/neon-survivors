@@ -2,7 +2,7 @@
 // Онлайн игра всегда берётся с сайта, так что новая версия приходит сама.
 // Без интернета открывается последняя сохранённая копия.
 // Меняй VERSION при каждом обновлении, чтобы старый кэш гарантированно очистился.
-const VERSION = 'v12.0.0';
+const VERSION = 'v13.0.0';
 const CACHE = 'neon-survivors-' + VERSION;
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
                'icon-maskable-512.png', 'apple-touch-icon.png'];
