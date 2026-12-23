@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v13.0';
+const VERSION_LABEL = 'v13.1';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -428,7 +428,7 @@ function rankCards(p) {
   return EVOS.filter(ev => p.evo[ev.id] && (p.rank[ev.id] || 0) < 3).map(ev => {
     const r = p.rank[ev.id] || 0;
     return {
-      kind: 'evo', title: ev.title + ' ' + ROMAN[r + 1],
+      kind: 'evo', wid: ev.w, title: ev.title + ' ' + ROMAN[r + 1],
       desc: () => RANK_PERKS[ev.id][r] + '. Урон оружия +12%',
       lvl: () => 'Ранг ' + r + ' → ' + (r + 1),
       apply: q => {
@@ -442,7 +442,7 @@ function rankCards(p) {
 }
 function evoCards(p) {
   return EVOS.filter(ev => !p.evo[ev.id] && p.w[ev.w] >= ev.wmax - (M.shop.evo >= 1 ? 1 : 0) && (M.shop.evo >= 2 || (p.pick[ev.need] || 0) > 0)).map(ev => ({
-    kind: 'evo', title: ev.title, desc: () => ev.desc, lvl: () => '+ ' + ev.need,
+    kind: 'evo', wid: ev.w, title: ev.title, desc: () => ev.desc, lvl: () => '+ ' + ev.need,
     apply: q => { q.evo[ev.id] = true; M.evos[ev.id] = 1; saveMeta(); G.banner = { text: 'ЭВОЛЮЦИЯ: ' + ev.title, t: 2.4 }; unlock('evolved'); },
     ok: () => true
   }));
@@ -1770,7 +1770,7 @@ function pauseLayout() {
     pset: { x: W / 2 - 130, y: top + 350, w: 260, h: 40 },
     quit: { x: W / 2 - 130, y: top + 396, w: 260, h: 40 },
     end: { x: W / 2 - 130, y: top + 442, w: 260, h: 40 },
-    wiki: { x: 8, y: 8, w: 120, h: 30 }
+    wiki: { x: x + w - 130, y: top + 60, w: 124, h: 26 }
   };
 }
 function levelBtns() {
@@ -2238,11 +2238,11 @@ function menuLayout() {
   };
 }
 const scrollMap = {};
-function listLayout(n, extra = 0, key, bot = 0) {
+function listLayout(n, extra = 0, key, bot = 0, P, RH) {
   key = key || G.state;
   const two = H < 720 && W >= 620, per = two ? Math.ceil(n / 2) : n;
   const rw = two ? Math.min((W - 48) / 2, 440) : Math.min(W - 32, 480);
-  const pitch = 56, rh = 48, top = 10, y0 = top + 92 + extra, backY = H - 58;
+  const pitch = P || 64, rh = RH || 56, top = 10, y0 = top + 92 + extra, backY = H - 58;
   const view = { x: 0, y: y0 - 4, w: W, h: backY - 8 - bot - (y0 - 4) };
   const maxS = Math.max(0, per * pitch + 4 - view.h);
   const sc = clamp(scrollMap[key] || 0, 0, maxS);
@@ -3231,9 +3231,10 @@ function drawHud() {
     const lv = p.w[id];
     if (!lv) continue;
     if (ix > W - 80) { ix = 26; iy += 32; }
-    disc(ix, iy, 12, '#12122a', color, 2);
-    if (p.evo[id]) disc(ix, iy, 15, null, COL.gold, 2.5 + (p.rank[id] || 0) * 1.2);
-    txt(String(lv), ix, iy + 1, 13, color);
+    disc(ix, iy, 13, '#12122a', color, 2);
+    drawGlyph(id, ix, iy - 1, 8, color);
+    if (p.evo[id]) disc(ix, iy, 16, null, COL.gold, 2.5 + (p.rank[id] || 0) * 1.2);
+    txt(String(lv), ix + 11, iy + 11, 11, '#fff', 'center', 800);
     ix += 30;
   }
   if (ix <= W - 70) txt(wCount(p) + '/' + wSlots(), ix - 6, iy + 1, 12, wCount(p) >= wSlots() ? COL.gold : COL.dim, 'left', 800);
@@ -3395,9 +3396,9 @@ function drawShop() {
     const r = s.rows[i];
     if (row.k === 'up') {
       const it = row.it, mx = itMax(it), lv = M.shop[it.id], maxed = lv >= mx, cost = itCost(it, lv), can = !maxed && M.coins >= cost;
-      rrect(r.x, r.y, r.w, r.h, 12, COL.panel, can ? COL.green : '#2c3055', 2);
-      txt(it.name, r.x + 16, r.y + r.h * 0.345, 18, '#fff', 'left');
-      txt(it.desc, r.x + 16, r.y + r.h * 0.71, fitSize(it.desc, r.w - 150, 13, 600), COL.dim, 'left', 600);
+      rowCard(r, COL.green, can);
+      iconTile(r.x + 6, r.y + 8, 40, maxed ? COL.gold : COL.cyan, 'g', { hp: 'regen', armor: 'plate', regen: 'heart', spd: 'speed', dash: 'turbo', dmg: 'bullet', rate: 'firerate', crit: 'crit', xp: 'star', mag: 'magnet', luck: 'gem', revive: 'regen', rrl: 'm_chaos', cards: 'grid', evo: 'star', slot: 'grid', head: 'bolt' }[it.id] || 'star', false);
+      rowText(r, r.x + 52, it.name, '#fff', it.desc, r.w - 62, 120);
       const ps = mx > 5 ? 9 : 11, pp = mx > 5 ? 12 : 15;
       for (let k = 0; k < mx; k++) rrect(r.x + r.w - 16 - (mx - k) * pp, r.y + r.h * 0.2, ps, ps, 3, k < lv ? COL.green : '#262a4d');
       if (maxed) txt('МАКС', r.x + r.w - 16, r.y + r.h * 0.71, 14, COL.green, 'right');
@@ -3405,7 +3406,7 @@ function drawShop() {
     } else {
       const own = { skin: M.skins, trail: M.trails, arena: M.arenas, bullet: M.bullets }[row.k][row.i], eq = M[row.k] === row.i;
       const can = !own && M.coins >= row.sk.cost;
-      rrect(r.x, r.y, r.w, r.h, 12, COL.panel, eq ? COL.green : can ? COL.gold : '#2c3055', 2);
+      rowCard(r, eq ? COL.green : COL.gold, eq || can);
       let tx = r.x + 16;
       if (row.k === 'skin') {
         const sv = M.skin; M.skin = row.i; const c0 = skinColor(HEROES[M.hero].color); M.skin = sv;
@@ -3418,8 +3419,7 @@ function drawShop() {
         ctx.beginPath(); ctx.moveTo(r.x + 16, r.y + r.h / 2 + 6); ctx.lineTo(r.x + 40, r.y + r.h / 2 - 6);
         ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.strokeStyle = bcc; ctx.stroke(); ctx.lineCap = 'butt'; tx = r.x + 52;
       }
-      txt(row.sk.name, tx, r.y + r.h * 0.345, 18, '#fff', 'left');
-      txt(row.sk.desc, tx, r.y + r.h * 0.71, fitSize(row.sk.desc, r.w - 150, 13, 600), COL.dim, 'left', 600);
+      rowText(r, tx, row.sk.name, '#fff', row.sk.desc, r.w - (tx - r.x) - 10, 90);
       if (eq) txt('ВЫБРАН', r.x + r.w - 16, r.y + r.h * 0.5, 14, COL.green, 'right');
       else if (own) txt('Надеть', r.x + r.w - 16, r.y + r.h * 0.5, 14, COL.cyan, 'right');
       else coinLabel(row.sk.cost, r.x + r.w - 16, r.y + r.h * 0.5, 15, 'right', can ? COL.gold : '#7a6a4a');
@@ -3439,9 +3439,9 @@ function drawAch() {
   listBegin(s);
   ACH.forEach((a, i) => {
     const r = s.rows[i], done = !!M.ach[a.id];
-    rrect(r.x, r.y, r.w, r.h, 12, COL.panel, done ? COL.gold : '#2c3055', 2);
-    txt(a.name, r.x + 16, r.y + r.h * 0.345, 17, done ? '#fff' : COL.dim, 'left');
-    txt(a.desc, r.x + 16, r.y + r.h * 0.71, fitSize(a.desc, r.w - 130, 13, 600), COL.dim, 'left', 600);
+    rowCard(r, COL.gold, done);
+    iconTile(r.x + 6, r.y + 8, 40, COL.gold, 'g', done ? 'trophy' : 'coin', !done);
+    rowText(r, r.x + 52, a.name, done ? '#fff' : COL.dim, a.desc, r.w - 62, 90);
     if (done) txt('ГОТОВО', r.x + r.w - 16, r.y + r.h * 0.5, 14, COL.green, 'right');
     else coinLabel('+' + a.c, r.x + r.w - 16, r.y + r.h * 0.5, 15, 'right', COL.gold);
   });
@@ -3461,16 +3461,17 @@ function drawPause() {
   dim();
   const L = pauseLayout(), p = G.p, pn = L.panel;
   txt('ПАУЗА', W / 2, L.top + 28, 40, '#fff');
-  button(L.wiki, 'Энциклопедия', 'rgba(255,90,209,0.18)', true, '#ff5ad1');
   rrect(pn.x, pn.y, pn.w, pn.h, 14, COL.panel, '#2c3055', 2);
   txt('Твоя сборка', pn.x + 14, pn.y + 16, 12, COL.dim, 'left', 800);
+  button(L.wiki, 'Энциклопедия', 'rgba(255,90,209,0.18)', true, '#ff5ad1');
   const owned = WEAPON_ICONS.filter(([id]) => p.w[id] > 0);
   if (!owned.length) txt('Пока только бластер', pn.x + 14, pn.y + 44, 14, COL.dim, 'left', 600);
   owned.forEach(([id, color], i) => {
     const col = i % 2, row = Math.floor(i / 2), x = pn.x + 14 + col * (pn.w / 2), y = pn.y + 40 + row * 22;
-    disc(x + 8, y, 8, '#12122a', color, 2);
-    if (p.evo[id]) disc(x + 8, y, 11, null, COL.gold, 2);
-    txt(WNAMES[id] + ' ' + p.w[id] + (p.evo[id] ? ' ★' + ROMAN[p.rank[id] || 0] : ''), x + 24, y + 1, 13, '#fff', 'left', 600);
+    disc(x + 10, y, 11, '#12122a', color, 2);
+    drawGlyph(id, x + 10, y, 7, color);
+    if (p.evo[id]) disc(x + 10, y, 14, null, COL.gold, 2);
+    txtFit(WNAMES[id] + ' ' + p.w[id] + (p.evo[id] ? ' ★' + ROMAN[p.rank[id] || 0] : ''), x + 30, y + 1, pn.w / 2 - 38, 13, '#fff', 'left', 600);
   });
   const l1 = 'HP ' + Math.ceil(p.hp) + '/' + p.maxHp + '   Урон ×' + (p.damage / 1.5).toFixed(1) + '   Скор. ' + Math.round(p.speed);
   const l2 = 'Крит ' + Math.round(p.crit * 100) + '%   Опыт ×' + p.xpMul.toFixed(1) + '   Реген ' + p.regen.toFixed(1) + '/с   Обновить ×' + G.rerolls;
@@ -3488,9 +3489,9 @@ function drawSettings() {
   listBegin(s);
   SET_ROWS.forEach((it, i) => {
     const r = s.rows[i], v = it.val();
-    rrect(r.x, r.y, r.w, r.h, 12, COL.panel, it.warn && v === 'ещё раз!' ? COL.pink : '#2c3055', 2);
-    txt(it.name, r.x + 16, r.y + r.h * 0.345, 17, '#fff', 'left');
-    txt(it.desc, r.x + 16, r.y + r.h * 0.71, fitSize(it.desc, r.w - 150, 12, 600), COL.dim, 'left', 600);
+    rowCard(r, COL.pink, it.warn && v === 'ещё раз!');
+    iconTile(r.x + 6, r.y + 8, 40, it.warn ? COL.pink : COL.cyan, 'g', { 'Звук': 'speaker', 'Громкость': 'speaker', 'Вибрация': 'bolt', 'Цифры урона': 'crit', 'Тряска экрана': 'burst', 'Режим левши': 'pad', 'Размер джойстика': 'pad', 'Счётчик FPS': 'gauge', 'Эффекты': 'star', 'Экономия батареи': 'battery', 'Автопауза': 'gear', 'Копировать сохранение': 'disk', 'Загрузить сохранение': 'disk', 'Сбросить прогресс': 'skull' }[it.name] || 'gear', false);
+    rowText(r, r.x + 52, it.name, '#fff', it.desc, r.w - 62, 100);
     txt(v, r.x + r.w - 16, r.y + r.h * 0.5, 15, v === 'выкл' ? COL.dim : it.cmd ? (it.warn ? COL.pink : COL.gold) : COL.green, 'right');
   });
   listEnd(s);
@@ -3504,9 +3505,9 @@ function drawModes() {
   listBegin(s);
   MODES.forEach((md, i) => {
     const r = s.rows[i], own = M.modes[i], sel = M.mode === i, can = !own && M.coins >= md.cost;
-    rrect(r.x, r.y, r.w, r.h, 12, COL.panel, sel ? md.c : can ? COL.green : '#2c3055', sel ? 3 : 2);
-    txt(md.name, r.x + 16, r.y + r.h * 0.345, 18, own ? '#fff' : COL.dim, 'left');
-    txt(md.desc, r.x + 16, r.y + r.h * 0.71, fitSize(md.desc, r.w - 150, 12, 600), COL.dim, 'left', 600);
+    rowCard(r, sel ? md.c : can ? COL.green : null, sel || can);
+    iconTile(r.x + 6, r.y + 8, 40, md.c, 'g', 'm_' + md.id, !own);
+    rowText(r, r.x + 52, md.name, own ? '#fff' : COL.dim, md.desc, r.w - 62, 112);
     if (!own) coinLabel(md.cost, r.x + r.w - 16, r.y + r.h * 0.5, 16, 'right', can ? COL.gold : '#7a6a4a');
     else if (sel) txt('ВЫБРАН', r.x + r.w - 16, r.y + r.h * 0.5, 14, md.c, 'right');
     else { const mb = M.mbest[bestKey(md.id)]; txt(mb && mb.score ? 'рекорд ' + mb.score : 'играть', r.x + r.w - 16, r.y + r.h * 0.5, 13, COL.dim, 'right', 600); }
@@ -3517,7 +3518,7 @@ function drawModes() {
 
 /* ───────────── энциклопедия ───────────── */
 const WIKI_CATS = ['Оружие', 'Пассивки', 'Враги', 'Боссы', 'Герои', 'Режимы', 'Прочее'];
-const Hh = t => ['h', t], Pp = t => ['p', t], Kk = (a, b) => ['k', a, String(b)], Bb = t => ['b', t];
+const Ss = (a, v, t) => ['s', a, clamp(v, 0, 1), t], Hh = t => ['h', t], Pp = t => ['p', t], Kk = (a, b) => ['k', a, String(b)], Bb = t => ['b', t];
 const fmtT = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const fmtLong = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ' ч ' + m + ' мин' : m + ' мин'; };
 const WDOC = {
@@ -3621,9 +3622,9 @@ function wikiData() {
       title: d[0], color: b.color, sub: () => d[1], badge: () => (M.bestiary[k] ? '×' + M.bestiary[k] : ''),
       doc: () => {
         const L = [Hh('Описание'), Pp(d[1]), Hh('Характеристики'),
-          Kk('Прочность', b.hp + ' (база, растёт со временем)'), Kk('Скорость', b.speed + ' пикс/с'),
-          Kk('Урон', b.dmg ? b.dmg + ' (база, растёт со временем)' : k === 'bomber' ? 'только взрыв' : 'не атакует'),
-          Kk('Опыт', b.xp), Kk('Размер', 'радиус ' + b.r)];
+          Ss('Прочность', b.hp / 14, b.hp + ' (растёт со временем)'), Ss('Скорость', b.speed / 175, b.speed + ' пикс/с'),
+          Ss('Урон', b.dmg / 18, b.dmg ? b.dmg + ' (растёт)' : k === 'bomber' ? 'только взрыв' : 'не атакует'),
+          Ss('Опыт', b.xp / 5, String(b.xp)), Kk('Размер', 'радиус ' + b.r)];
         if (spawn[k]) L.push(Kk('Появляется', 'с ' + fmtT(spawn[k][1]) + ' (вес ' + spawn[k][2] + ')'));
         else L.push(Kk('Появляется', k === 'mini' ? 'из Делителей' : k === 'bat' ? 'в событии «Стая»' : 'в событиях'));
         L.push(Hh('Совет'), Pp(d[2]), Kk('Побеждено', M.bestiary[k] || 0));
@@ -3718,17 +3719,27 @@ function wikiData() {
     if (used.length) { L.push(Hh('Любимое оружие')); used.forEach(k => L.push(Kk(WNAMES[k], M.wuse[k] + ' раз'))); }
     return L;
   });
+  const wl = UPGRADES.filter(u => u.kind === 'weapon');
+  cats[0].forEach((e, i) => { e.ic = ['g', i === 0 ? 'blaster' : wl[i - 1].wid]; });
+  cats[1].forEach(e => { e.ic = ['g', PGLYPH[e.title] || 'bolt']; });
+  Object.keys(EN_DOC).forEach((k, i) => { cats[2][i].ic = ['e', k]; });
+  cats[3].forEach((e, i) => { e.ic = ['e', 'boss' + i]; });
+  cats[4].forEach((e, i) => { e.ic = ['h', i]; });
+  cats[5].forEach((e, i) => { e.ic = ['g', 'm_' + MODES[i].id]; });
+  const MG = { 'Сложности': 'skull', 'Ярость': 'fire', 'Адаптивная сложность': 'gauge', 'Эволюции и ранги': 'star', 'Кристаллы и предметы': 'gem', 'Элитные враги': 'crown', 'События': 'bolt', 'Мутаторы Хаоса': 'm_chaos', 'Слоты оружия': 'grid', 'Искры и магазин': 'coin', 'Зоны': 'planet', 'Управление': 'pad', 'Сохранение и профили': 'disk', 'Испытание дня': 'calendar', 'Награды': 'trophy', 'Рекорды и статистика': 'chart' };
+  cats[6].forEach(e => { e.ic = ['g', MG[e.title] || 'book']; });
   WIKI_C = cats;
   return cats;
 }
 let wikiCat = 0, wikiSel = 0, wvCache = null;
 const wikiList = () => wikiData()[wikiCat];
+const WIKI_TABG = ['blaster', 'plate', 'skull', 'crown', 'user', 'm_marathon', 'book'];
 function wikiTabs() {
-  const w = Math.min(W - 24, 560), cols = W < 560 ? 4 : 7, rows = Math.ceil(WIKI_CATS.length / cols), tw = w / cols;
-  return { tabs: WIKI_CATS.map((_, i) => ({ x: (W - w) / 2 + (i % cols) * tw + 2, y: 10 + 78 + Math.floor(i / cols) * 34, w: tw - 4, h: 30 })), extra: rows * 34 - 6 };
+  const w = Math.min(W - 24, 780), cols = W < 560 ? 4 : 7, rows = Math.ceil(WIKI_CATS.length / cols), tw = w / cols;
+  return { tabs: WIKI_CATS.map((_, i) => ({ x: (W - w) / 2 + (i % cols) * tw + 2, y: 10 + 78 + Math.floor(i / cols) * 36, w: tw - 4, h: 32 })), extra: rows * 36 - 6 };
 }
 function wikiLayout() {
-  const t = wikiTabs(), l = listLayout(wikiList().length, t.extra, 'wiki' + wikiCat);
+  const t = wikiTabs(), l = listLayout(wikiList().length, t.extra, 'wiki' + wikiCat, 0, 72, 64);
   l.tabs = t.tabs;
   return l;
 }
@@ -3740,20 +3751,21 @@ function buildWv(en, key, cw) {
     if (k === 'h') { y += 10; items.push({ k, t: ln[1], y }); y += 26; }
     else if (k === 'p') { const ls = wrapLines(ln[1], cw); items.push({ k, ls, y }); y += ls.length * 20 + 6; }
     else if (k === 'b') { const ls = wrapLines(ln[1], cw - 18); items.push({ k, ls, y }); y += ls.length * 20 + 4; }
+    else if (k === 's') { items.push({ k, a: ln[1], v: ln[2], t: ln[3], y }); y += 26; }
     else { const kw = Math.min(150, cw * 0.4), ls = wrapLines(ln[2], cw - kw); items.push({ k, a: ln[1], ls, kw, y }); y += Math.max(1, ls.length) * 20 + 4; }
   }
   return { key, W, items, total: y };
 }
 function wvLayout() {
-  const top = 10, cw = Math.min(W - 32, 520), x0 = (W - cw) / 2, list = wikiList();
+  const top = 10, cw = Math.min(W - 24, 540), x0 = (W - cw) / 2, list = wikiList();
   wikiSel = clamp(wikiSel, 0, list.length - 1);
   const key = 'wv' + wikiCat + '_' + wikiSel, entry = list[wikiSel];
-  if (!wvCache || wvCache.key !== key || wvCache.W !== W) wvCache = buildWv(entry, key, cw);
-  const view = { x: 0, y: top + 80, w: W, h: H - 66 - (top + 80) };
+  if (!wvCache || wvCache.key !== key || wvCache.W !== W) wvCache = buildWv(entry, key, cw - 8);
+  const view = { x: 0, y: top + 88, w: W, h: H - 66 - (top + 88) };
   const maxS = Math.max(0, wvCache.total + 12 - view.h), sc = clamp(scrollMap[key] || 0, 0, maxS);
   scrollMap[key] = sc;
-  return { top, view, maxS, sc, key, rows: [], entry, cache: wvCache, x0, cw, n: list.length,
-    back: { x: W / 2 - 100, y: H - 58, w: 200, h: 44 }, prev: { x: 30, y: top + 38, r: 18, hit: 30 }, next: { x: W - 30, y: top + 38, r: 18, hit: 30 } };
+  return { top, view, maxS, sc, key, rows: [], entry, cache: wvCache, x0: x0 + 4, cw: cw - 8, card: { x: x0, y: top + 6, w: cw, h: 74 }, n: list.length,
+    back: { x: W / 2 - 100, y: H - 58, w: 200, h: 44 }, prev: { x: x0 + cw - 62, y: top + 43, r: 17, hit: 28 }, next: { x: x0 + cw - 22, y: top + 43, r: 17, hit: 28 } };
 }
 function wikiStep(d) {
   const n = wikiList().length;
@@ -3767,30 +3779,32 @@ function drawWiki() {
   s.tabs.forEach((t, i) => {
     const on = i === wikiCat;
     rrect(t.x, t.y, t.w, t.h, 10, on ? 'rgba(255,90,209,0.25)' : COL.panel, on ? '#ff5ad1' : '#2c3055', 2);
-    txt(WIKI_CATS[i], t.x + t.w / 2, t.y + t.h / 2 + 1, fitSize(WIKI_CATS[i], t.w - 8, 14, 800), on ? '#fff' : COL.dim);
+    drawGlyph(WIKI_TABG[i], t.x + 15, t.y + t.h / 2, 7.5, on ? '#ff5ad1' : COL.dim);
+    txtFit(WIKI_CATS[i], t.x + 28, t.y + t.h / 2 + 1, t.w - 32, 14, on ? '#fff' : COL.dim, 'left', 800, 11);
   });
   listBegin(s);
   list.forEach((en, i) => {
     const r = s.rows[i];
     if (r.y > s.view.y + s.view.h || r.y + r.h < s.view.y) return;
-    rrect(r.x, r.y, r.w, r.h, 12, COL.panel, '#2c3055', 2);
-    disc(r.x + 22, r.y + r.h / 2, 9, en.color);
-    const b = en.badge(), bw = b ? 52 : 14;
-    txt(en.title, r.x + 42, r.y + r.h * 0.345, fitSize(en.title, r.w - 42 - bw, 17, 800), '#fff', 'left');
-    const sub = en.sub();
-    txt(sub, r.x + 42, r.y + r.h * 0.71, fitSize(sub, r.w - 42 - bw, 12, 600), COL.dim, 'left', 600);
-    if (b) txt(b, r.x + r.w - 14, r.y + r.h / 2, b === '★' ? 20 : 13, b === '★' ? COL.gold : COL.dim, 'right', 800);
+    rowCard(r, en.color, false);
+    iconTile(r.x + 8, r.y + 8, 48, en.color, en.ic[0], en.ic[1]);
+    const b = en.badge(), bw = b ? 56 : 0;
+    txtFit(en.title, r.x + 66, r.y + 16, r.w - 66 - 12 - bw, 17, '#fff', 'left');
+    if (b) txt(b, r.x + r.w - 12, r.y + 16, b === '★' ? 20 : 13, b === '★' ? COL.gold : COL.dim, 'right', 800);
+    clampLines(en.sub(), r.w - 66 - 12, 2, 12, 600).forEach((ln, k) => txt(ln, r.x + 66, r.y + 36 + k * 15, 12, COL.dim, 'left', 600));
   });
   listEnd(s);
   button(s.back, 'Назад', COL.cyan, true);
 }
 function drawWikiV() {
-  const s = wvLayout(), en = s.entry, top = s.top, c = s.cache;
-  txt(en.title, W / 2, top + 30, fitSize(en.title, W - 120, 28, 800), en.color);
-  txt(WIKI_CATS[wikiCat] + ' · ' + (wikiSel + 1) + ' / ' + s.n, W / 2, top + 60, 13, COL.dim, 'center', 600);
+  const s = wvLayout(), en = s.entry, c = s.cache, cd = s.card;
+  rowCard(cd, en.color, true);
+  iconTile(cd.x + 10, cd.y + 11, 52, en.color, en.ic[0], en.ic[1]);
+  txtFit(en.title, cd.x + 72, cd.y + 26, cd.w - 72 - 90, 24, en.color, 'left');
+  txt(WIKI_CATS[wikiCat] + ' · ' + (wikiSel + 1) + ' / ' + s.n, cd.x + 72, cd.y + 52, 13, COL.dim, 'left', 600);
   [[s.prev, -1], [s.next, 1]].forEach(([b, d]) => {
-    disc(b.x, b.y, b.r, 'rgba(232,236,255,0.06)', 'rgba(232,236,255,0.4)', 2);
-    ctx.beginPath(); ctx.moveTo(b.x - d * 4, b.y - 8); ctx.lineTo(b.x + d * 5, b.y); ctx.lineTo(b.x - d * 4, b.y + 8);
+    disc(b.x, b.y, b.r, 'rgba(232,236,255,0.08)', 'rgba(232,236,255,0.45)', 2);
+    ctx.beginPath(); ctx.moveTo(b.x - d * 3, b.y - 7); ctx.lineTo(b.x + d * 4, b.y); ctx.lineTo(b.x - d * 3, b.y + 7);
     ctx.lineWidth = 3; ctx.strokeStyle = COL.ink; ctx.stroke();
   });
   listBegin(s);
@@ -3805,6 +3819,12 @@ function drawWikiV() {
     else if (it.k === 'b') {
       disc(s.x0 + 5, y + 10, 2.5, en.color);
       it.ls.forEach((ln, i) => txt(ln, s.x0 + 18, y + 10 + i * 20, 14, COL.ink, 'left', 600));
+    } else if (it.k === 's') {
+      const kw = Math.min(110, s.cw * 0.28), bx = s.x0 + kw, bw = Math.max(60, s.cw - kw - 150);
+      txt(it.a, s.x0, y + 10, 14, COL.dim, 'left', 600);
+      rrect(bx, y + 5, bw, 10, 5, '#1a1d3f');
+      if (it.v > 0) rrect(bx, y + 5, Math.max(10, bw * it.v), 10, 5, en.color);
+      txtFit(it.t, bx + bw + 10, y + 10, s.cw - kw - bw - 10, 13, '#fff', 'left', 800, 10);
     } else {
       txt(it.a, s.x0, y + 10, 14, COL.dim, 'left', 600);
       it.ls.forEach((ln, i) => txt(ln, s.x0 + it.kw, y + 10 + i * 20, 14, '#fff', 'left', 800));
@@ -3865,11 +3885,12 @@ function drawProfiles() {
   listBegin(s);
   PROF.list.forEach((p, i) => {
     const r = s.rows[i], cur = p.id === PROF.cur, sel = i === profSel, sm = profSummary(p.id);
-    rrect(r.x, r.y, r.w, r.h, 12, sel ? 'rgba(125,249,255,0.12)' : COL.panel, sel ? COL.cyan : '#2c3055', 2);
-    txt(p.name, r.x + 16, r.y + r.h * 0.345, fitSize(p.name, r.w - 120, 17, 800), '#fff', 'left');
+    rowCard(r, COL.cyan, sel);
+    iconTile(r.x + 6, r.y + 8, 40, cur ? COL.green : sel ? COL.cyan : '#6a70a8', 'l', p.name);
+    txtFit(p.name, r.x + 52, r.y + 20, r.w - 52 - 80, 17, '#fff', 'left');
     const sub = sm.coins + ' искр · рекорд ' + sm.best + ' · ' + fmtLong(sm.time);
-    txt(sub, r.x + 16, r.y + r.h * 0.71, fitSize(sub, r.w - 32, 12, 600), COL.dim, 'left', 600);
-    if (cur) txt('активен', r.x + r.w - 14, r.y + r.h * 0.345, 12, COL.green, 'right', 800);
+    txtFit(sub, r.x + 52, r.y + 40, r.w - 64, 12, COL.dim, 'left', 600);
+    if (cur) txt('активен', r.x + r.w - 14, r.y + 20, 12, COL.green, 'right', 800);
   });
   listEnd(s);
   const lab = { go: 'Войти', new: 'Новый', name: 'Имя', del: uiTime - armDel < 3 ? 'Точно?' : 'Удалить' }, col = { go: COL.green, new: COL.cyan, name: COL.gold, del: COL.pink };
@@ -3923,6 +3944,156 @@ function drawDaily() {
   button(l.back, 'Назад', COL.cyan, true);
 }
 
+/* ───────────── иконки и общий стиль интерфейса ───────────── */
+const PGLYPH = { 'Скорострельность': 'firerate', 'Мощные пули': 'bullet', 'Мультивыстрел': 'multi', 'Пробивание': 'pierce', 'Лёгкие ноги': 'speed', 'Крепкая броня': 'plate', 'Магнит': 'magnet', 'Рывок-турбо': 'turbo', 'Аптечка': 'medkit', 'Прочный костюм': 'suit', 'Меткий глаз': 'crit', 'Жажда знаний': 'star', 'Реген-модуль': 'regen', 'Острые грани': 'edge', 'Критическая сила': 'burst', 'Вампиризм': 'drop', 'Сокровищница': 'coin', 'Золотая жила': 'gem', 'Заряд энергии': 'bolt' };
+const GL = {
+  blaster: (c, L, C, Pg) => { Pg([[-0.95, -0.28], [0.05, -0.28], [0.05, 0.28], [-0.95, 0.28]], 1); L(0.35, 0, 0.95, 0); L(0.4, -0.5, 0.8, -0.5); L(0.4, 0.5, 0.8, 0.5); },
+  orbit: (c, L, C, Pg) => { C(0, 0, 0.26, 1); ctx.globalAlpha = 0.45; C(0, 0, 0.72, 0); ctx.globalAlpha = 1; [0.4, 2.5, 4.6].forEach(a => { const x = Math.cos(a) * 0.72, y = Math.sin(a) * 0.72; Pg([[x, y - 0.3], [x + 0.2, y], [x, y + 0.3], [x - 0.2, y]], 1); }); },
+  lightning: (c, L, C, Pg) => Pg([[0.25, -1], [-0.55, 0.12], [-0.05, 0.12], [-0.3, 1], [0.6, -0.22], [0.08, -0.22]], 1),
+  nova: (c, L, C) => { C(0, 0, 0.24, 1); C(0, 0, 0.58, 0); ctx.globalAlpha = 0.5; C(0, 0, 0.92, 0); },
+  shield: (c, L, C, Pg) => { ctx.globalAlpha = 0.3; Pg([[0, -0.95], [0.8, -0.6], [0.7, 0.2], [0, 0.95], [-0.7, 0.2], [-0.8, -0.6]], 1); ctx.globalAlpha = 1; Pg([[0, -0.95], [0.8, -0.6], [0.7, 0.2], [0, 0.95], [-0.7, 0.2], [-0.8, -0.6]], 0); },
+  drone: (c, L, C, Pg) => { Pg([[0, -0.42], [0.55, 0], [0, 0.42], [-0.55, 0]], 1); L(-0.9, -0.62, -0.35, -0.22); L(0.9, -0.62, 0.35, -0.22); C(-0.9, -0.62, 0.14, 1); C(0.9, -0.62, 0.14, 1); L(0, 0.55, 0, 0.95); },
+  boomerang: (c) => { ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(-0.8, -0.65); ctx.quadraticCurveTo(0.85, -0.75, 0.75, 0.85); ctx.stroke(); },
+  fire: (c, L, C) => { ctx.beginPath(); ctx.moveTo(0, -1); ctx.bezierCurveTo(0.2, -0.4, 0.85, -0.2, 0.62, 0.5); ctx.bezierCurveTo(0.5, 0.98, -0.5, 0.98, -0.62, 0.4); ctx.bezierCurveTo(-0.72, -0.1, -0.1, -0.3, 0, -1); ctx.fill(); ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.6; C(0, 0.5, 0.26, 1); },
+  mine: (c, L, C) => { C(0, 0, 0.5, 1); for (let i = 0; i < 8; i++) { const a = i * TAU / 8; L(Math.cos(a) * 0.62, Math.sin(a) * 0.62, Math.cos(a) * 0.92, Math.sin(a) * 0.92); } ctx.fillStyle = '#fff'; C(0, 0, 0.17, 1); },
+  laser: (c, L, C) => { ctx.globalAlpha = 0.35; ctx.lineWidth = 0.4; L(-0.85, 0.55, 0.9, -0.55); ctx.globalAlpha = 1; ctx.lineWidth = 0.16; L(-0.85, 0.55, 0.9, -0.55); C(-0.8, 0.5, 0.2, 1); ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(-0.8, 0.5, 0.62, -1.2, -0.1); ctx.stroke(); },
+  hole: (c, L, C) => { ctx.fillStyle = '#05040f'; C(0, 0, 0.42, 1); C(0, 0, 0.42, 0); ctx.beginPath(); ctx.arc(0, 0, 0.7, 0.3, 2.7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 0.95, 3.4, 5.7); ctx.stroke(); },
+  spear: (c, L, C, Pg) => { L(-0.85, 0.85, 0.4, -0.4); Pg([[0.98, -0.98], [0.2, -0.62], [0.62, -0.2]], 1); ctx.globalAlpha = 0.5; L(-0.9, 0.3, -0.5, -0.1); L(-0.3, 0.9, 0.1, 0.5); },
+  frost: (c, L) => { for (let i = 0; i < 3; i++) { const a = i * TAU / 6; L(Math.cos(a) * 0.95, Math.sin(a) * 0.95, -Math.cos(a) * 0.95, -Math.sin(a) * 0.95); } for (let i = 0; i < 6; i++) { const a = i * TAU / 6, px = Math.cos(a) * 0.62, py = Math.sin(a) * 0.62; L(px - Math.sin(a) * 0.22, py + Math.cos(a) * 0.22, px + Math.sin(a) * 0.22, py - Math.cos(a) * 0.22); } },
+  missile: (c, L, C, Pg) => { ctx.rotate(-0.78); Pg([[-0.7, -0.2], [0.4, -0.2], [0.92, 0], [0.4, 0.2], [-0.7, 0.2]], 1); Pg([[-0.7, -0.2], [-0.98, -0.52], [-0.35, -0.2]], 1); Pg([[-0.7, 0.2], [-0.98, 0.52], [-0.35, 0.2]], 1); ctx.fillStyle = '#ffd166'; Pg([[-0.76, -0.12], [-1.18, 0], [-0.76, 0.12]], 1); },
+  shotgun: (c, L, C) => { C(-0.65, 0, 0.17, 1); [-0.62, -0.31, 0, 0.31, 0.62].forEach(dy => { ctx.globalAlpha = 0.35; L(-0.45, 0, 0.3, dy * 0.85); ctx.globalAlpha = 1; C(0.55, dy, 0.14, 1); }); },
+  totem: (c, L, C, Pg) => { ctx.globalAlpha = 0.25; Pg([[-0.45, -0.95], [0.45, -0.95], [0.45, 0.95], [-0.45, 0.95]], 1); ctx.globalAlpha = 1; Pg([[-0.45, -0.95], [0.45, -0.95], [0.45, 0.95], [-0.45, 0.95]], 0); C(-0.18, -0.5, 0.1, 1); C(0.18, -0.5, 0.1, 1); L(-0.25, 0, 0.25, 0); L(-0.2, 0.5, 0.2, 0.5); L(-0.45, -0.2, -0.92, -0.42); L(0.45, -0.2, 0.92, -0.42); },
+  meteor: (c, L, C) => { ctx.globalAlpha = 0.4; ctx.lineWidth = 0.3; L(-0.15, -0.25, -0.9, -0.95); L(0.1, -0.35, -0.55, -0.98); ctx.globalAlpha = 1; C(0.3, 0.3, 0.52, 1); ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.moveTo(0.1, 0.2); ctx.lineTo(0.35, 0.35); ctx.lineTo(0.3, 0.6); ctx.stroke(); },
+  scythe: (c, L) => { L(-0.65, 0.92, 0.4, -0.55); ctx.beginPath(); ctx.moveTo(0.4, -0.55); ctx.quadraticCurveTo(1.05, -0.5, 0.92, 0.35); ctx.quadraticCurveTo(0.68, -0.15, 0.1, -0.25); ctx.fill(); },
+  toxin: (c, L, C, Pg) => { Pg([[-0.2, -0.9], [0.2, -0.9], [0.2, -0.35], [0.78, 0.7], [0.58, 0.92], [-0.58, 0.92], [-0.78, 0.7], [-0.2, -0.35]], 0); ctx.globalAlpha = 0.5; Pg([[-0.46, 0.25], [0.46, 0.25], [0.72, 0.7], [0.56, 0.9], [-0.56, 0.9], [-0.72, 0.7]], 1); ctx.globalAlpha = 1; C(0.1, 0.55, 0.09, 1); C(-0.2, 0.7, 0.07, 1); L(-0.35, -0.9, 0.35, -0.9); },
+  tesla: (c, L, C, Pg) => { Pg([[0, -0.2], [0.5, 0.95], [-0.5, 0.95]], 0); L(-0.27, 0.45, 0.27, 0.45); C(0, -0.55, 0.28, 1); L(0.3, -0.85, 0.7, -0.6); L(-0.3, -0.85, -0.7, -0.6); L(0.45, -0.4, 0.9, -0.5); L(-0.45, -0.4, -0.9, -0.5); },
+  firerate: (c, L) => { ctx.lineWidth = 0.22; [-0.6, 0, 0.6].forEach(dx => L(dx, -0.75, dx, 0.75)); },
+  bullet: (c, L, C, Pg) => { Pg([[0, -0.98], [0.42, -0.5], [0.42, 0.72], [-0.42, 0.72], [-0.42, -0.5]], 1); ctx.strokeStyle = '#fff'; ctx.globalAlpha = 0.6; L(-0.42, 0.3, 0.42, 0.3); },
+  multi: (c, L, C) => { [[-0.75, -0.8], [0, -0.92], [0.75, -0.8]].forEach(q => { L(0, 0.85, q[0], q[1]); C(q[0], q[1], 0.15, 1); }); },
+  pierce: (c, L, C, Pg) => { C(0.1, 0, 0.5, 0); L(-0.95, 0, 0.55, 0); Pg([[0.98, 0], [0.5, -0.34], [0.5, 0.34]], 1); },
+  speed: (c) => { ctx.lineWidth = 0.2; ctx.beginPath(); ctx.moveTo(-0.85, -0.7); ctx.lineTo(-0.15, 0); ctx.lineTo(-0.85, 0.7); ctx.moveTo(0.05, -0.7); ctx.lineTo(0.75, 0); ctx.lineTo(0.05, 0.7); ctx.stroke(); },
+  plate: (c, L, C, Pg) => { GL.shield(c, L, C, Pg); ctx.globalAlpha = 1; L(0, -0.4, 0, 0.45); L(-0.4, 0, 0.4, 0); },
+  suit: (c, L, C, Pg) => { GL.shield(c, L, C, Pg); ctx.globalAlpha = 1; ctx.beginPath(); ctx.moveTo(-0.4, -0.1); ctx.lineTo(0, 0.3); ctx.lineTo(0.4, -0.1); ctx.stroke(); },
+  magnet: (c, L) => { ctx.lineWidth = 0.3; ctx.beginPath(); ctx.arc(0, 0, 0.6, Math.PI, 0); ctx.stroke(); L(-0.6, 0, -0.6, 0.7); L(0.6, 0, 0.6, 0.7); ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.3; L(-0.6, 0.5, -0.6, 0.92); L(0.6, 0.5, 0.6, 0.92); },
+  turbo: (c, L, C, Pg) => { L(-0.9, 0, 0.45, 0); Pg([[0.98, 0], [0.4, -0.48], [0.4, 0.48]], 1); ctx.globalAlpha = 0.5; L(-0.9, -0.55, -0.25, -0.55); L(-0.9, 0.55, -0.25, 0.55); },
+  medkit: (c, L, C, Pg) => { Pg([[-0.88, -0.6], [0.88, -0.6], [0.88, 0.75], [-0.88, 0.75]], 0); L(-0.3, -0.6, -0.3, -0.85); L(0.3, -0.6, 0.3, -0.85); L(-0.3, -0.85, 0.3, -0.85); Pg([[-0.14, -0.4], [0.14, -0.4], [0.14, -0.08], [0.45, -0.08], [0.45, 0.2], [0.14, 0.2], [0.14, 0.52], [-0.14, 0.52], [-0.14, 0.2], [-0.45, 0.2], [-0.45, -0.08], [-0.14, -0.08]], 1); },
+  crit: (c, L, C) => { C(0, 0, 0.62, 0); C(0, 0, 0.2, 1); L(0, -0.98, 0, -0.4); L(0, 0.4, 0, 0.98); L(-0.98, 0, -0.4, 0); L(0.4, 0, 0.98, 0); },
+  star: (c, L, C, Pg) => { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.4 : 0.98; p.push([Math.cos(a) * r, Math.sin(a) * r]); } Pg(p, 1); },
+  burst: (c, L, C, Pg) => { const p = []; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r = i % 2 ? 0.45 : 0.98; p.push([Math.cos(a) * r, Math.sin(a) * r]); } Pg(p, 1); },
+  regen: (c) => { ctx.beginPath(); ctx.moveTo(0, 0.85); ctx.bezierCurveTo(-1.05, 0.1, -0.75, -0.85, 0, -0.35); ctx.bezierCurveTo(0.75, -0.85, 1.05, 0.1, 0, 0.85); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.13; ctx.beginPath(); ctx.moveTo(0, -0.1); ctx.lineTo(0, 0.4); ctx.moveTo(-0.25, 0.15); ctx.lineTo(0.25, 0.15); ctx.stroke(); },
+  edge: (c, L, C, Pg) => { Pg([[0, -0.98], [0.46, 0], [0, 0.98], [-0.46, 0]], 1); ctx.strokeStyle = '#fff'; ctx.globalAlpha = 0.7; L(0, -0.55, 0, 0.55); },
+  drop: (c) => { ctx.beginPath(); ctx.moveTo(0, -0.98); ctx.bezierCurveTo(0.95, 0.1, 0.72, 0.92, 0, 0.92); ctx.bezierCurveTo(-0.72, 0.92, -0.95, 0.1, 0, -0.98); ctx.fill(); ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.arc(-0.28, 0.35, 0.14, 0, TAU); ctx.fill(); },
+  coin: (c, L, C) => { C(0, 0, 0.78, 0); ctx.globalAlpha = 0.3; C(0, 0, 0.78, 1); ctx.globalAlpha = 1; L(0, -0.38, 0, 0.38); },
+  gem: (c, L, C, Pg) => { ctx.globalAlpha = 0.3; Pg([[-0.55, -0.7], [0.55, -0.7], [0.95, -0.15], [0, 0.95], [-0.95, -0.15]], 1); ctx.globalAlpha = 1; Pg([[-0.55, -0.7], [0.55, -0.7], [0.95, -0.15], [0, 0.95], [-0.95, -0.15]], 0); L(-0.95, -0.15, 0.95, -0.15); L(-0.3, -0.15, 0, 0.95); L(0.3, -0.15, 0, 0.95); },
+  bolt: (c, L, C, Pg) => GL.lightning(c, L, C, Pg),
+  m_classic: (c, L, C) => GL.crit(c, L, C),
+  m_rush: (c, L, C, Pg) => { ctx.globalAlpha = 0.3; Pg([[-0.88, 0.65], [-0.88, -0.5], [-0.42, 0], [0, -0.75], [0.42, 0], [0.88, -0.5], [0.88, 0.65]], 1); ctx.globalAlpha = 1; Pg([[-0.88, 0.65], [-0.88, -0.5], [-0.42, 0], [0, -0.75], [0.42, 0], [0.88, -0.5], [0.88, 0.65]], 0); },
+  m_horde: (c, L, C) => { [[-0.6, -0.55], [0, -0.7], [0.6, -0.5], [-0.8, 0.05], [-0.2, -0.1], [0.4, 0.05], [0.85, 0.1], [-0.5, 0.65], [0.1, 0.55], [0.65, 0.7]].forEach(q => C(q[0], q[1], 0.17, 1)); },
+  m_glass: (c, L, C, Pg) => { GL.gem(c, L, C, Pg); ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.1; ctx.beginPath(); ctx.moveTo(0.1, -0.7); ctx.lineTo(-0.1, -0.2); ctx.lineTo(0.2, 0.2); ctx.lineTo(0, 0.6); ctx.stroke(); },
+  m_chaos: (c, L, C, Pg) => { Pg([[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]], 0); C(-0.35, -0.35, 0.13, 1); C(0, 0, 0.13, 1); C(0.35, 0.35, 0.13, 1); C(0.35, -0.35, 0.13, 1); C(-0.35, 0.35, 0.13, 1); },
+  m_marathon: (c, L, C, Pg) => { L(-0.6, -0.95, -0.6, 0.95); Pg([[-0.6, -0.85], [0.9, -0.5], [-0.6, -0.1]], 1); },
+  m_ice: (c, L) => GL.frost(c, L),
+  m_lava: (c, L, C, Pg) => { ctx.globalAlpha = 0.3; Pg([[-0.98, 0.85], [-0.32, -0.3], [0.32, -0.3], [0.98, 0.85]], 1); ctx.globalAlpha = 1; Pg([[-0.98, 0.85], [-0.32, -0.3], [0.32, -0.3], [0.98, 0.85]], 0); L(-0.2, -0.5, -0.38, -0.95); L(0.05, -0.55, 0.05, -0.98); L(0.28, -0.5, 0.45, -0.9); },
+  m_night: (c, L, C) => { C(0, 0, 0.85, 1); ctx.fillStyle = '#0d0f26'; ctx.globalAlpha = 1; C(0.42, -0.25, 0.7, 1); },
+  m_giant: (c, L, C) => { C(-0.2, 0.1, 0.7, 0); C(0.7, 0.72, 0.2, 1); C(-0.2, 0.1, 0.2, 1); },
+  m_sprint: (c) => GL.speed(c),
+  m_hardcore: (c, L, C) => { C(0, -0.12, 0.72, 0); C(-0.27, -0.15, 0.15, 1); C(0.27, -0.15, 0.15, 1); L(-0.3, 0.6, -0.3, 0.92); L(0, 0.6, 0, 0.92); L(0.3, 0.6, 0.3, 0.92); },
+  m_boom: (c, L, C) => { C(-0.12, 0.2, 0.62, 1); L(0.28, -0.28, 0.62, -0.62); ctx.fillStyle = '#ffd166'; C(0.7, -0.7, 0.13, 1); },
+  m_gold: (c, L, C) => GL.coin(c, L, C),
+  m_tank: (c, L, C, Pg) => { const h = r => { const p = []; for (let i = 0; i < 6; i++) p.push([Math.cos(i * TAU / 6) * r, Math.sin(i * TAU / 6) * r]); return p; }; Pg(h(0.92), 0); ctx.globalAlpha = 0.4; Pg(h(0.55), 1); },
+  m_swarm: (c, L, C) => { for (let i = 0; i < 14; i++) C(Math.cos(i * 2.4) * (0.25 + (i % 5) * 0.14), Math.sin(i * 2.4) * (0.25 + (i % 5) * 0.14), 0.1, 1); },
+  skull: (c, L, C) => GL.m_hardcore(c, L, C),
+  gauge: (c, L, C) => { ctx.beginPath(); ctx.arc(0, 0.3, 0.8, Math.PI, 0); ctx.stroke(); L(0, 0.3, 0.45, -0.25); C(0, 0.3, 0.12, 1); },
+  crown: (c, L, C, Pg) => GL.m_rush(c, L, C, Pg),
+  grid: (c, L, C, Pg) => { for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) Pg([[-0.9 + j * 0.65, -0.65 + i * 0.7], [-0.4 + j * 0.65, -0.65 + i * 0.7], [-0.4 + j * 0.65, -0.2 + i * 0.7], [-0.9 + j * 0.65, -0.2 + i * 0.7]], j + i < 2 ? 1 : 0); },
+  planet: (c, L, C) => { C(0, 0, 0.5, 0); ctx.globalAlpha = 0.35; C(0, 0, 0.5, 1); ctx.globalAlpha = 1; ctx.beginPath(); ctx.ellipse(0, 0, 0.98, 0.3, -0.4, 0, TAU); ctx.stroke(); },
+  pad: (c, L, C, Pg) => { L(-0.55, -0.4, -0.55, 0.4); L(-0.95, 0, -0.15, 0); C(0.55, -0.3, 0.17, 1); C(0.85, 0.1, 0.17, 1); },
+  disk: (c, L, C, Pg) => { Pg([[-0.85, -0.85], [0.6, -0.85], [0.85, -0.6], [0.85, 0.85], [-0.85, 0.85]], 0); Pg([[-0.5, -0.85], [0.4, -0.85], [0.4, -0.35], [-0.5, -0.35]], 1); Pg([[-0.5, 0.85], [-0.5, 0.15], [0.5, 0.15], [0.5, 0.85]], 0); },
+  calendar: (c, L, C, Pg) => { Pg([[-0.85, -0.65], [0.85, -0.65], [0.85, 0.85], [-0.85, 0.85]], 0); L(-0.85, -0.2, 0.85, -0.2); L(-0.4, -0.95, -0.4, -0.45); L(0.4, -0.95, 0.4, -0.45); C(-0.3, 0.25, 0.1, 1); C(0.3, 0.25, 0.1, 1); C(0, 0.6, 0.1, 1); },
+  trophy: (c, L, C, Pg) => { Pg([[-0.55, -0.85], [0.55, -0.85], [0.45, 0.1], [0, 0.4], [-0.45, 0.1]], 1); ctx.beginPath(); ctx.arc(-0.6, -0.4, 0.3, Math.PI / 2, Math.PI * 1.5); ctx.stroke(); ctx.beginPath(); ctx.arc(0.6, -0.4, 0.3, -Math.PI / 2, Math.PI / 2); ctx.stroke(); L(0, 0.4, 0, 0.75); L(-0.4, 0.9, 0.4, 0.9); },
+  chart: (c, L, C, Pg) => { Pg([[-0.85, 0.85], [-0.85, 0.1], [-0.45, 0.1], [-0.45, 0.85]], 1); Pg([[-0.2, 0.85], [-0.2, -0.3], [0.2, -0.3], [0.2, 0.85]], 1); Pg([[0.45, 0.85], [0.45, -0.8], [0.85, -0.8], [0.85, 0.85]], 1); },
+  user: (c, L, C) => { C(0, -0.4, 0.38, 1); ctx.beginPath(); ctx.arc(0, 0.95, 0.75, Math.PI * 1.1, Math.PI * 1.9); ctx.lineWidth = 0.3; ctx.stroke(); },
+  book: (c, L, C, Pg) => { Pg([[-0.9, -0.7], [-0.05, -0.55], [-0.05, 0.85], [-0.9, 0.7]], 0); Pg([[0.9, -0.7], [0.05, -0.55], [0.05, 0.85], [0.9, 0.7]], 0); L(-0.6, -0.2, -0.3, -0.15); L(0.6, -0.2, 0.3, -0.15); },
+  speaker: (c, L, C, Pg) => { Pg([[-0.9, -0.3], [-0.45, -0.3], [0.05, -0.75], [0.05, 0.75], [-0.45, 0.3], [-0.9, 0.3]], 1); ctx.beginPath(); ctx.arc(0.1, 0, 0.5, -0.9, 0.9); ctx.stroke(); },
+  gear: (c, L, C) => { C(0, 0, 0.45, 0); for (let i = 0; i < 8; i++) { const a = i * TAU / 8; L(Math.cos(a) * 0.6, Math.sin(a) * 0.6, Math.cos(a) * 0.92, Math.sin(a) * 0.92); } },
+  heart: (c) => GL.regen(c),
+  battery: (c, L, C, Pg) => { Pg([[-0.85, -0.45], [0.7, -0.45], [0.7, 0.45], [-0.85, 0.45]], 0); L(0.7, -0.15, 0.95, -0.15); L(0.95, -0.15, 0.95, 0.15); L(0.95, 0.15, 0.7, 0.15); Pg([[-0.7, -0.3], [0.2, -0.3], [0.2, 0.3], [-0.7, 0.3]], 1); }
+};
+function drawGlyph(id, cx, cy, s, color) {
+  const f = GL[id] || GL.star;
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
+  ctx.lineWidth = 0.15; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = color; ctx.fillStyle = color;
+  const L = (a, b, c2, d) => { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c2, d); ctx.stroke(); };
+  const C = (x, y, r, fl) => { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); if (fl) ctx.fill(); else ctx.stroke(); };
+  const Pg = (pts, fl) => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); if (fl) ctx.fill(); else ctx.stroke(); };
+  try { f(color, L, C, Pg); } catch (e) { /* ничего */ }
+  ctx.restore(); ctx.globalAlpha = 1; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+}
+function drawEnemyIcon(type, cx, cy, sz) {
+  const boss = /^boss/.test(type), pat = boss ? +type.slice(4) : 0, tp = boss ? 'boss' : type, b = ENEMY_TYPES[tp];
+  if (!b) return;
+  const e = { type: tp, x: 0, y: 0, r: b.r, color: boss ? BOSS_COLORS[pat] : b.color, flash: 0, cd: 1, st: 'walk', dx: 0, dy: 0, orbCd: 0, dead: false, pat, ang: 0, hp: 1, maxHp: 1, speed: b.speed };
+  const k = (sz * 0.4) / (b.r * (boss ? 1.2 : tp === 'tank' ? 1.45 : tp === 'bat' ? 2.4 : tp === 'fast' ? 1.7 : 1.35));
+  const p = G.p, px = p.x, py = p.y, gt = G.t;
+  ctx.save(); ctx.translate(cx, cy + sz * 0.04); ctx.scale(k, k);
+  p.x = b.r * 4; p.y = b.r * 0.9; G.t = uiTime;
+  try { drawEnemy(e); } catch (err) { /* ничего */ }
+  p.x = px; p.y = py; G.t = gt;
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+let HERO_W = null;
+function heroWeapon(i) {
+  if (!HERO_W) HERO_W = HEROES.map(h => { const p = { w: {}, cnt: {}, maxHp: 100, hp: 100, speed: 1, dashCdMax: 1, magnet: 1, xpMul: 1, armor: 1, crit: 0, luck: 1, regen: 0, fireDelay: 1, damage: 1, shots: 1, pierce: 0 }; try { h.init(p); } catch (e) { /* ничего */ } return Object.keys(p.w)[0] || 'blaster'; });
+  return HERO_W[i];
+}
+function iconTile(x, y, sz, accent, kind, id, dimmed) {
+  const g = ctx.createLinearGradient(x, y, x, y + sz);
+  g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(1, 'rgba(0,0,0,0.35)');
+  rrect(x, y, sz, sz, 10, '#0c0e24'); rrect(x, y, sz, sz, 10, g, accent, 1.5);
+  const cx = x + sz / 2, cy = y + sz / 2;
+  ctx.globalAlpha = dimmed ? 0.4 : 1;
+  if (kind === 'e') drawEnemyIcon(id, cx, cy, sz);
+  else if (kind === 'h') {
+    const h = HEROES[id];
+    disc(cx, cy + 1, sz * 0.27, h.color, '#ffffff', 2);
+    disc(cx + sz * 0.26, cy + sz * 0.26, sz * 0.19, '#0c0e24', h.color, 1.5);
+    drawGlyph(heroWeapon(id), cx + sz * 0.26, cy + sz * 0.26, sz * 0.12, h.color);
+  } else if (kind === 'l') txt(String(id).charAt(0).toUpperCase(), cx, cy + 1, sz * 0.5, accent, 'center', 800);
+  else drawGlyph(id, cx, cy, sz * 0.34, accent);
+  ctx.globalAlpha = 1;
+}
+function rowCard(r, accent, hot) {
+  const g = ctx.createLinearGradient(r.x, r.y, r.x, r.y + r.h);
+  g.addColorStop(0, '#191c3e'); g.addColorStop(1, '#10122b');
+  rrect(r.x, r.y, r.w, r.h, 12, g, hot && accent ? accent : '#2c3055', hot ? 2.5 : 1.5);
+}
+function rowText(r, x, name, ncol, desc, maxW, rightW) {
+  txtFit(name, x, r.y + 15, maxW - (rightW || 0), 17, ncol, 'left');
+  clampLines(desc, maxW - (rightW || 0), 2, 12, 600).forEach((ln, k) => txt(ln, x, r.y + 33 + k * 14, 12, COL.dim, 'left', 600));
+}
+function txtFit(s, x, y, maxW, size, color, align, weight, minS) {
+  weight = weight || 800; minS = minS || 11; let sz = size;
+  ctx.font = weight + ' ' + sz + 'px ' + FONT;
+  while (sz > minS && ctx.measureText(s).width > maxW) { sz -= 1; ctx.font = weight + ' ' + sz + 'px ' + FONT; }
+  if (ctx.measureText(s).width > maxW) { while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1); s += '…'; }
+  txt(s, x, y, sz, color, align || 'left', weight);
+}
+function clampLines(s, maxW, n, size, weight) {
+  ctx.font = (weight || 600) + ' ' + size + 'px ' + FONT;
+  const ls = wrapLines(s, maxW);
+  if (ls.length <= n) return ls;
+  const out = ls.slice(0, n); let last = out[n - 1];
+  while (last.length > 1 && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+  out[n - 1] = last + '…';
+  return out;
+}
+function cardGlyph(c) { return c.wid || PGLYPH[c.title] || 'bolt'; }
+function cardIcon(c, x, y, rad, color) {
+  disc(x, y, rad, '#12122a', color, 2);
+  drawGlyph(cardGlyph(c), x, y, rad * 0.62, color);
+  if (c.kind === 'evo') disc(x, y, rad + 4, null, COL.gold, 2.5);
+}
+
 function drawCodex() {
   const s = listLayout(EVOS.length), top = s.top, nE = EVOS.filter(e => M.evos[e.id]).length;
   txt('ЭВОЛЮЦИИ', W / 2, top + 40, 32, '#ff5ad1');
@@ -3950,8 +4121,8 @@ function drawLevelUp() {
     const r = rects[i], ks = KIND_STYLE[c.kind], desc = c.desc(G.p), lvl = c.lvl(G.p);
     rrect(r.x, r.y, r.w, r.h, 14, COL.panel, ks.c, 2.5);
     if (r.row) {
-      disc(r.x + 38, r.y + r.h / 2, 21, null, ks.c, 2);
-      txt(String(i + 1), r.x + 38, r.y + r.h / 2 + 1, 21, ks.c);
+      cardIcon(c, r.x + 38, r.y + r.h / 2, 23, ks.c);
+      txt(String(i + 1), r.x + 13, r.y + 14, 12, ks.c, 'left', 800);
       const tx = r.x + 74, mw = r.w - 74 - 14;
       txt(ks.label, tx, r.y + 24, 11, ks.c, 'left', 800);
       if (lvl) txt(lvl, r.x + r.w - 14, r.y + 24, 12, COL.gold, 'right', 800);
@@ -3960,8 +4131,8 @@ function drawLevelUp() {
       wrapLines(desc, mw).slice(0, 2).forEach((ln, k) => txt(ln, tx, r.y + 80 + k * 19, 14, COL.dim, 'left', 600));
     } else {
       const cx = r.x + r.w / 2, mw = r.w - 30;
-      disc(cx, r.y + 36, 20, null, ks.c, 2);
-      txt(String(i + 1), cx, r.y + 37, 20, ks.c);
+      cardIcon(c, cx, r.y + 38, 24, ks.c);
+      txt(String(i + 1), r.x + 14, r.y + 16, 13, ks.c, 'left', 800);
       txt(ks.label, cx, r.y + 78, 11, ks.c, 'center', 800);
       txt(c.title, cx, r.y + 104, fitSize(c.title, mw, 20, 800), '#fff', 'center', 800);
       if (lvl) txt(lvl, cx, r.y + 128, 13, COL.gold, 'center', 800);
