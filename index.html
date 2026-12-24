@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v3.0';
+const VERSION_LABEL = 'v3.1';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -569,7 +569,7 @@ if (!M.bullets[M.bullet]) M.bullet = 0;
 if (!M.modes[M.mode]) M.mode = 0;
 let soundOn = store.get('ns_sound', '1') !== '0';
 let showNums = store.get('ns_nums', '1') !== '0';
-const S = Object.assign({ vib: 1, shake: 1, lefty: 0, joy: 1, fps: 0, vol: 2, fx: 0, auto: 1, bat: 0, pick: 0 }, (() => {
+const S = Object.assign({ vib: 1, shake: 1, lefty: 0, joy: 1, fps: 0, vol: 2, fx: 0, auto: 1, bat: 0, pick: 0, mus: 2 }, (() => {
   try { return JSON.parse(store.get('ns_settings', '{}')) || {}; } catch (e) { return {}; }
 })());
 function saveS() { store.set('ns_settings', JSON.stringify(S)); }
@@ -1720,27 +1720,6 @@ function backFromSub() {
 function saveCode() {
   return btoa(unescape(encodeURIComponent(JSON.stringify({ M, S }))));
 }
-function copySave() {
-  const code = saveCode();
-  const fallback = () => { try { prompt('Скопируй код сохранения', code); } catch (e) { /* ничего */ } };
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(code).then(() => toast('Код сохранения скопирован'), fallback);
-    } else fallback();
-  } catch (e) { fallback(); }
-}
-function loadSave() {
-  let code = null;
-  try { code = prompt('Вставь код сохранения'); } catch (e) { /* ничего */ }
-  if (!code) return;
-  try {
-    const o = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
-    if (!o || typeof o.M !== 'object') throw new Error('bad');
-    store.set(META_KEY, JSON.stringify(o.M));
-    if (o.S) store.set('ns_settings', JSON.stringify(o.S));
-    location.reload();
-  } catch (e) { toast('Неверный код сохранения'); sfx('nope'); }
-}
 function resetAll() {
   if (uiTime - armReset < 3) {
     try { [META_KEY, RUN_KEY, 'ns_best'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* ничего */ }
@@ -1760,7 +1739,8 @@ function refundShop() {
 const onOff = v => (v ? 'вкл' : 'выкл');
 const SET_ROWS = [
   { name: 'Авто-выбор улучшений', desc: 'Игра сама берёт карточку: эволюцию, затем оружие', val: () => onOff(S.pick), act: () => { S.pick = S.pick ? 0 : 1; saveS(); sfx('click'); } },
-  { name: 'Звук', desc: 'Все звуки игры', val: () => onOff(soundOn), act: () => toggleSound() },
+  { name: 'Музыка', desc: 'Своя тема в меню, в бою и на боссах', val: () => ['выкл', 'тихо', 'средне', 'громко'][S.mus], act: () => { S.mus = (S.mus + 1) % 4; saveS(); initAudio(); sfx('click'); } },
+  { name: 'Звук', desc: 'Все звуки и музыка', val: () => onOff(soundOn), act: () => toggleSound() },
   { name: 'Громкость', desc: 'Уровень звука', val: () => ['тихо', 'средне', 'громко'][S.vol], act: () => { S.vol = (S.vol + 1) % 3; saveS(); sfx('click'); } },
   { name: 'Вибрация', desc: 'Отклик при уроне и событиях', val: () => onOff(S.vib), act: () => { S.vib = S.vib ? 0 : 1; saveS(); sfx('click'); } },
   { name: 'Цифры урона', desc: 'Числа над врагами', val: () => onOff(showNums), act: () => { showNums = !showNums; store.set('ns_nums', showNums ? '1' : '0'); sfx('click'); } },
@@ -3268,7 +3248,7 @@ function drawSettings() {
   SET_ROWS.forEach((it, i) => {
     const r = s.rows[i], v = it.val();
     rowCard(r, COL.pink, it.warn && v === 'ещё раз!');
-    iconTile(r.x + 6, r.y + 8, 40, it.warn ? COL.pink : COL.cyan, 'g', { 'Звук': 'speaker', 'Громкость': 'speaker', 'Вибрация': 'bolt', 'Цифры урона': 'crit', 'Тряска экрана': 'burst', 'Режим левши': 'pad', 'Размер джойстика': 'pad', 'Счётчик FPS': 'gauge', 'Эффекты': 'star', 'Экономия батареи': 'battery', 'Автопауза': 'gear', 'Копировать сохранение': 'disk', 'Загрузить сохранение': 'disk', 'Сбросить прогресс': 'skull' }[it.name] || 'gear', false);
+    iconTile(r.x + 6, r.y + 8, 40, it.warn ? COL.pink : COL.cyan, 'g', { 'Музыка': 'speaker', 'Звук': 'speaker', 'Громкость': 'speaker', 'Вибрация': 'bolt', 'Цифры урона': 'crit', 'Тряска экрана': 'burst', 'Режим левши': 'pad', 'Размер джойстика': 'pad', 'Счётчик FPS': 'gauge', 'Эффекты': 'star', 'Экономия батареи': 'battery', 'Автопауза': 'gear', 'Копировать сохранение': 'disk', 'Загрузить сохранение': 'disk', 'Сбросить прогресс': 'skull' }[it.name] || 'gear', false);
     rowText(r, r.x + 52, it.name, '#fff', it.desc, r.w - 62, 100);
     txt(v, r.x + r.w - 16, r.y + r.h * 0.5, 15, v === 'выкл' ? COL.dim : it.cmd ? (it.warn ? COL.pink : COL.gold) : COL.green, 'right');
   });
@@ -3637,13 +3617,6 @@ function profNew() {
   PROF.list.push({ id: 'p' + Date.now().toString(36), name: 'Игрок ' + n });
   profSel = PROF.list.length - 1; saveProf(); sfx('buy'); toast('Профиль создан. Нажми «Войти»');
 }
-function profRename() {
-  const p = PROF.list[profSel]; if (!p) return;
-  let nm = null; try { nm = prompt('Имя профиля', p.name); } catch (e) { /* ничего */ }
-  nm = nm ? nm.trim().slice(0, 14) : '';
-  if (!nm) { toast('Имя не изменено'); sfx('nope'); return; }
-  p.name = nm; saveProf(); sfx('click');
-}
 function profSwitch() {
   const p = PROF.list[profSel]; if (!p) return;
   if (p.id === PROF.cur) { toast('Этот профиль уже активен'); sfx('nope'); return; }
@@ -3995,7 +3968,7 @@ function drawQuests() {
 /* ───────────── песочница ───────────── */
 const DEV_HASH = '75ee6939fb922ffcdf0700c987af4fb49878ab0b4074eeefc103aa33a867f6ce';
 let DEV = false; try { DEV = localStorage.getItem('ns_dev') === DEV_HASH; } catch (e) { /* ничего */ }
-let devTaps = 0, devTapT = 0, pwBox = null;
+let devTaps = 0, devTapT = 0;
 function devTap() {
   devTaps = uiTime - devTapT < 1.5 ? devTaps + 1 : 1; devTapT = uiTime;
   if (devTaps >= 7) {
@@ -4012,30 +3985,6 @@ async function devUnlock(pw) {
   DEV = true; try { localStorage.setItem('ns_dev', DEV_HASH); } catch (e) { /* ничего */ }
   sfx('buy'); toast('Песочница открыта! Кнопка теперь в меню');
   return true;
-}
-// Обычное HTML-поле: на телефоне так открывается клавиатура
-function askPassword() {
-  if (pwBox) return;
-  const css = (el, t) => { el.style.cssText = t; return el; };
-  const box = css(document.createElement('div'), 'position:fixed;inset:0;z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 0;background:rgba(6,7,18,0.85)');
-  const form = css(document.createElement('form'), 'width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:14px;background:#14162e;border:2px solid #ffd166;font:700 15px sans-serif;color:#e8ecff');
-  const inp = css(document.createElement('input'), 'font:600 16px monospace;padding:10px;border-radius:8px;border:1px solid #3a3f66;background:#0a0b1c;color:#fff;user-select:text;-webkit-user-select:text');
-  inp.type = 'password'; inp.autocomplete = 'off'; inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('aria-label', 'Пароль');
-  const label = document.createElement('div'); label.textContent = 'Пароль песочницы';
-  const mk = (t, type, bg) => { const b = css(document.createElement('button'), 'font:800 15px sans-serif;padding:10px;border:0;border-radius:8px;background:' + bg); b.type = type; b.textContent = t; return b; };
-  const ok = mk('Войти', 'submit', '#ffd166'), no = mk('Отмена', 'button', '#8a90c0');
-  const close = () => { box.remove(); pwBox = null; };
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    if (await devUnlock(inp.value)) close();
-    else { label.textContent = 'Неверный пароль'; inp.value = ''; }
-  });
-  no.addEventListener('click', close);
-  // клавиши и касания не должны доходить до игры
-  ['keydown', 'keyup', 'touchmove', 'pointerdown', 'pointerup'].forEach(n => box.addEventListener(n, e => e.stopPropagation()));
-  box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  form.append(label, inp, ok, no); box.append(form); document.body.append(box); pwBox = box;
-  inp.focus();
 }
 function startSandbox(opts) {
   const prev = G && G.sandbox ? G : null;
@@ -4871,6 +4820,140 @@ function drawHud() {
   }
 }
 
+/* ───────────── музыка: синтезируется на лету, без файлов ───────────── */
+const MUS_VOL = [0, 0.22, 0.45, 0.8];
+const TRACKS = {
+  menu: { bpm: 84,  chords: [57, 53, 48, 55], kick: '', snare: '', hat: '....x.......x...', bass: 'x.......x.......', arp: 'x..x..x..x..x.x.', pad: 1 },
+  game: { bpm: 112, chords: [57, 53, 48, 55], kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'x.xx..x.x.xx..x.', arp: 'x.x.x.x.x.x.x.x.', pad: 1 },
+  boss: { bpm: 138, chords: [52, 53, 52, 50], kick: 'x...x.x.x...x.x.', snare: '....x.......x..x', hat: 'xxxxxxxxxxxxxxxx', bass: 'xxx.xxx.xxx.xxxx', arp: 'xxxxxxxxxxxxxxxx', pad: 0 }
+};
+const MINOR = { 57: 1, 52: 1, 50: 1 };
+const music = { gain: null, noise: null, step: 0, next: 0, track: 'menu', notes: 0 };
+const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+function musVoice(t, freq, dur, type, vol, cut, slideTo) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur * 0.8);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, dur * 0.2));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  if (cut) { const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; o.connect(f); f.connect(g); } else o.connect(g);
+  g.connect(music.gain); o.start(t); o.stop(t + dur + 0.05); music.notes++;
+}
+function musNoise(t, dur, vol, type, freq) {
+  const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  src.buffer = music.noise; f.type = type; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f); f.connect(g); g.connect(music.gain); src.start(t); src.stop(t + dur + 0.02); music.notes++;
+}
+function musStep(tr, step, t, len) {
+  const s = step % 16, root = tr.chords[Math.floor(step / 16) % tr.chords.length];
+  const chord = [root, root + (MINOR[root] ? 3 : 4), root + 7, root + 12];
+  if (tr.kick[s] === 'x') musVoice(t, 140, 0.16, 'sine', 0.5, 0, 45);
+  if (tr.snare[s] === 'x') musNoise(t, 0.13, 0.22, 'bandpass', 1900);
+  if (tr.hat[s] === 'x') musNoise(t, 0.035, 0.09, 'highpass', 7500);
+  if (tr.bass[s] === 'x') musVoice(t, hz(root - 24), len * 1.7, 'sawtooth', 0.17, 420);
+  if (tr.arp[s] === 'x') {
+    const order = [0, 2, 1, 3, 2, 1, 3, 2], oct = Math.floor(step / 64) % 2 ? 12 : 0;
+    musVoice(t, hz(chord[order[(s + Math.floor(step / 16)) % 8]] + 12 + oct), len * 1.4, 'square', 0.045, 2600);
+  }
+  if (tr.pad && s === 0) for (const n of chord.slice(0, 3)) { musVoice(t, hz(n), len * 16, 'sawtooth', 0.028, 900); musVoice(t, hz(n) * 1.006, len * 16, 'sawtooth', 0.028, 900); }
+}
+function musicWanted() {
+  if (!G || !['play', 'pause', 'levelup', 'sbx'].includes(G.state)) return 'menu';
+  return G.enemies.some(e => e.type === 'boss' && !e.dead) ? 'boss' : 'game';
+}
+function musicTick() {
+  if (!actx || actx.state !== 'running') return;
+  if (!music.gain) {
+    music.gain = actx.createGain(); music.gain.gain.value = 0; music.gain.connect(actx.destination);
+    music.noise = actx.createBuffer(1, actx.sampleRate / 4, actx.sampleRate);
+    const d = music.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const on = soundOn && S.mus > 0 && !document.hidden;
+  const quiet = G && (G.state === 'pause' || G.state === 'levelup') ? 0.45 : 1;
+  music.gain.gain.setTargetAtTime(on ? MUS_VOL[S.mus] * quiet : 0, actx.currentTime, 0.12);
+  if (!on) { music.next = 0; return; }
+  const want = musicWanted();
+  if (want !== music.track) { music.track = want; music.step = 0; }
+  if (music.next < actx.currentTime) music.next = actx.currentTime + 0.05;
+  const tr = TRACKS[music.track], len = 60 / tr.bpm / 4;
+  while (music.next < actx.currentTime + 0.3) { musStep(tr, music.step, music.next, len); music.step++; music.next += len; }
+}
+setInterval(() => { try { musicTick(); } catch (e) { /* без музыки игра тоже работает */ } }, 80);
+// свёрнутая игра молчит; APK вызывает это из onPause/onResume
+function appPause(hidden) {
+  if (!actx) return;
+  try { if (hidden) actx.suspend(); else actx.resume(); } catch (e) { /* ничего */ }
+}
+document.addEventListener('visibilitychange', () => appPause(document.hidden));
+window.__ncPause = appPause;
+
+/* ───────────── своё окно ввода: prompt() не работает в APK ───────────── */
+let modalBox = null;
+function openModal(opt) {
+  if (modalBox) return;
+  const css = (el, t) => { el.style.cssText = t; return el; };
+  const box = css(document.createElement('div'), 'position:fixed;inset:0;z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:8vh 16px 0;background:rgba(6,7,18,0.85)');
+  const form = css(document.createElement('form'), 'width:100%;max-width:320px;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:14px;background:#14162e;border:2px solid #7df9ff;font:700 15px sans-serif;color:#e8ecff');
+  const inp = css(document.createElement(opt.area ? 'textarea' : 'input'), 'font:600 16px monospace;padding:10px;border-radius:8px;border:1px solid #3a3f66;background:#0a0b1c;color:#fff;user-select:text;-webkit-user-select:text' + (opt.area ? ';height:90px;resize:none' : ''));
+  if (!opt.area) inp.type = opt.password ? 'password' : 'text';
+  inp.value = opt.value || ''; inp.autocomplete = 'off'; inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('aria-label', opt.title);
+  if (opt.max) inp.maxLength = opt.max;
+  const label = document.createElement('div'); label.textContent = opt.title;
+  const mk = (t, type, bg) => { const b = css(document.createElement('button'), 'font:800 15px sans-serif;padding:10px;border:0;border-radius:8px;background:' + bg); b.type = type; b.textContent = t; return b; };
+  const ok = mk(opt.ok || 'Готово', 'submit', '#7df9ff'), no = mk('Отмена', 'button', '#8a90c0');
+  const close = () => { box.remove(); modalBox = null; };
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = await opt.done(inp.value, inp);
+    if (err) { label.textContent = err; if (opt.password) inp.value = ''; } else close();
+  });
+  no.addEventListener('click', close);
+  // клавиши и касания не должны доходить до игры
+  ['keydown', 'keyup', 'touchmove', 'pointerdown', 'pointerup'].forEach(n => box.addEventListener(n, e => e.stopPropagation()));
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  form.append(label, inp, ok, no); box.append(form); document.body.append(box); modalBox = box;
+  inp.focus(); if (opt.select) inp.select();
+}
+function askPassword() {
+  openModal({ title: 'Пароль песочницы', password: true, ok: 'Войти', done: async v => ((await devUnlock(v)) ? '' : 'Неверный пароль') });
+}
+function copySave() {
+  openModal({
+    title: 'Код сохранения', area: true, value: saveCode(), ok: 'Скопировать', select: true,
+    done: async (v, el) => {
+      el.select();
+      let ok = false;
+      try { await navigator.clipboard.writeText(v); ok = true; } catch (e) { try { ok = document.execCommand('copy'); } catch (err) { /* ничего */ } }
+      if (!ok) return 'Выдели код и скопируй вручную';
+      toast('Код сохранения скопирован'); return '';
+    }
+  });
+}
+function loadSave() {
+  openModal({
+    title: 'Вставь код сохранения', area: true, ok: 'Загрузить',
+    done: code => {
+      try {
+        const o = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+        if (!o || typeof o.M !== 'object') throw new Error('bad');
+        store.set(META_KEY, JSON.stringify(o.M));
+        if (o.S) store.set('ns_settings', JSON.stringify(o.S));
+        location.reload(); return '';
+      } catch (e) { sfx('nope'); return 'Неверный код сохранения'; }
+    }
+  });
+}
+function profRename() {
+  const p = PROF.list[profSel]; if (!p) return;
+  openModal({
+    title: 'Имя профиля', value: p.name, max: 14, select: true,
+    done: v => { const nm = v.trim().slice(0, 14); if (!nm) return 'Имя не может быть пустым'; p.name = nm; saveProf(); sfx('click'); return ''; }
+  });
+}
+
 resize();
 G = newGame();
 if (!M.v30) { M.v30 = true; saveMeta(); G.toasts.push({ s: '3.0: Neon Survivors теперь NOVACORE. Новое лобби и миры', t: 6 }); }
@@ -4880,7 +4963,7 @@ window.__neonSurvivors = {
   layoutUI, menuLayout, shopLayout, achLayout, cardRects, startGame, spawnEnemy, castLightning, UPGRADES, HEROES, hurt, settleRun, SHOP, SKINS, TRAILS, shopRows, shopAct, revive, setTab: t => { shopTab = t; }, updateWeapons2, drawBackdrop, ARENAS, BULLETS, scrollMap, curList, listTap,
   wikiData, WIKI_CATS, PROF, dailyInfo, startDaily, profNew, profDelete, profSwitch, wvLayout, wikiLayout, profLayout, dailyLayout, setWiki: (c, i) => { wikiCat = c; wikiSel = i; wvCache = null; }, setProfSel: i => { profSel = i; },
   startSandbox, sbxRows, sbxLayout, setSbxTab: i => { sbxTab = i; }, useUlt, todayQuests, progressRun, accRank, devTap, devUnlock, askPassword, isDev: () => DEV, ultBtn, sbxBtn, questLayout,
-  size: () => ({ W, H }), saveRun, resumeRun, quitRun, endRun, hasSavedRun, bankSavedRun, runCoins, enrageT, shopTabs: () => TABS, TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta, MODES, MUTS, pickMode, addMut, win, S, reroll, skipLevel, pauseLayout, levelBtns, listLayout, SET_ROWS
+  size: () => ({ W, H }), music, audio: () => actx, profRename, saveRun, resumeRun, quitRun, endRun, hasSavedRun, bankSavedRun, runCoins, enrageT, shopTabs: () => TABS, TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta, MODES, MUTS, pickMode, addMut, win, S, reroll, skipLevel, pauseLayout, levelBtns, listLayout, SET_ROWS
 };
 requestAnimationFrame(frame);
 })();

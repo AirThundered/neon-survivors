@@ -21,9 +21,13 @@ jobs:
         run: |
           mkdir -p android-app/app/src/main/java/com/neonsurvivors android-app/app/src/main/assets android-app/app/src/main/res/drawable-nodpi
           cp index.html manifest.webmanifest sw.js android-app/app/src/main/assets/
-          cp icon-*.png android-app/app/src/main/assets/
-          if [ -f apple-touch-icon.png ]; then cp apple-touch-icon.png android-app/app/src/main/assets/; fi
-          cp icon-192.png android-app/app/src/main/res/drawable-nodpi/icon.png
+          cp nova-*.png android-app/app/src/main/assets/
+          RES=android-app/app/src/main/res
+          mkdir -p $RES/mipmap-nodpi $RES/mipmap-anydpi-v26 $RES/values
+          cp nova-192.png $RES/mipmap-nodpi/ic_launcher.png
+          cp nova-maskable.png $RES/drawable-nodpi/nova_foreground.png
+          echo '<resources><color name="nova_bg">#07041c</color></resources>' > $RES/values/colors.xml
+          echo '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/nova_bg"/><foreground android:drawable="@drawable/nova_foreground"/></adaptive-icon>' > $RES/mipmap-anydpi-v26/ic_launcher.xml
           cat > android-app/settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
@@ -62,7 +66,8 @@ jobs:
           EOF
           cat > android-app/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <application android:label="Neon Survivors" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
+            <uses-permission android:name="android.permission.VIBRATE"/>
+            <application android:label="NOVACORE" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
               <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
@@ -103,8 +108,8 @@ jobs:
                   super.onWindowFocusChanged(focus);
                   if (focus) fullscreen();
               }
-              @Override public void onPause() { super.onPause(); if (game != null) game.onPause(); }
-              @Override public void onResume() { super.onResume(); if (game != null) game.onResume(); }
+              @Override public void onPause() { super.onPause(); if (game != null) { game.evaluateJavascript("window.__ncPause&&__ncPause(true)", null); game.onPause(); } }
+              @Override public void onResume() { super.onResume(); if (game != null) { game.onResume(); game.evaluateJavascript("window.__ncPause&&__ncPause(false)", null); } }
           }
           EOF
       - name: Restore signing key
@@ -120,5 +125,5 @@ jobs:
         run: gradle -p android-app :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: Neon-Survivors-APK
+          name: NOVACORE-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
