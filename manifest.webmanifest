@@ -1,6 +1,6 @@
 {
-  "name": "Neon Survivors",
-  "short_name": "Neon Survivors",
+  "name": "Novacore",
+  "short_name": "Novacore",
   "description": "Аркада-выживалка в неоновом стиле: оружие, боссы, герои и магазин улучшений.",
   "lang": "ru",
   "start_url": "./",
@@ -13,8 +13,8 @@
   "theme_color": "#0a0a18",
   "categories": ["games"],
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "nova-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "nova-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "nova-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
