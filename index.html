@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v13.1';
+const VERSION_LABEL = 'v2.0';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -443,7 +443,7 @@ function rankCards(p) {
 function evoCards(p) {
   return EVOS.filter(ev => !p.evo[ev.id] && p.w[ev.w] >= ev.wmax - (M.shop.evo >= 1 ? 1 : 0) && (M.shop.evo >= 2 || (p.pick[ev.need] || 0) > 0)).map(ev => ({
     kind: 'evo', wid: ev.w, title: ev.title, desc: () => ev.desc, lvl: () => '+ ' + ev.need,
-    apply: q => { q.evo[ev.id] = true; M.evos[ev.id] = 1; saveMeta(); G.banner = { text: 'ЭВОЛЮЦИЯ: ' + ev.title, t: 2.4 }; unlock('evolved'); },
+    apply: q => { q.evo[ev.id] = true; if (!G.sandbox) { M.evos[ev.id] = 1; saveMeta(); } G.banner = { text: 'ЭВОЛЮЦИЯ: ' + ev.title, t: 2.4 }; unlock('evolved'); },
     ok: () => true
   }));
 }
@@ -541,6 +541,9 @@ let M = (() => {
     stats: Object.assign({ runs: 0, kills: 0, time: 0, bosses: 0, lvl: 0 }, m.stats || {}),
     r12: !!m.r12,
     v13: !!m.v13,
+    v20: !!m.v20,
+    axp: typeof m.axp === 'number' ? m.axp : Math.floor(((m.stats || {}).kills || 0) / 5 + ((m.stats || {}).time || 0) + ((m.stats || {}).bosses || 0) * 60),
+    quests: m.quests || null,
     wuse: Object.assign({}, m.wuse || {}),
     bestiary: Object.assign({}, m.bestiary || {}),
     dailyDay: m.dailyDay || '', dailyStreak: m.dailyStreak | 0, dailyTotal: m.dailyTotal | 0
@@ -565,7 +568,7 @@ if (!M.bullets[M.bullet]) M.bullet = 0;
 if (!M.modes[M.mode]) M.mode = 0;
 let soundOn = store.get('ns_sound', '1') !== '0';
 let showNums = store.get('ns_nums', '1') !== '0';
-const S = Object.assign({ vib: 1, shake: 1, lefty: 0, joy: 1, fps: 0, vol: 2, fx: 0, auto: 1, bat: 0 }, (() => {
+const S = Object.assign({ vib: 1, shake: 1, lefty: 0, joy: 1, fps: 0, vol: 2, fx: 0, auto: 1, bat: 0, pick: 0 }, (() => {
   try { return JSON.parse(store.get('ns_settings', '{}')) || {}; } catch (e) { return {}; }
 })());
 function saveS() { store.set('ns_settings', JSON.stringify(S)); }
@@ -683,7 +686,7 @@ function newGame() {
     enemies: [], bullets: [], ebullets: [], gems: [], parts: [], floats: [], bolts: [], rings: [], blades: [],
     booms: [], fires: [], drones: [], missiles: [], towers: [], blasts: [], mines: [], holes: [], beams: [], toasts: [], dmgBy: {}, dmgSum: 0, dmgPrev: 0, dpsT: 0, dpsAvg: 0, src: 'blaster', strikes: [], slashes: [], clouds: [], totems: [], goldKills: 0, enr: false,
     t: 0, kills: 0, level: 1, xp: 0, xpNeed: 6, pendingLv: (MODES[M.mode].id === 'rush' ? 3 : 0) + M.shop.head,
-    spawnT: 1, nextBoss: MODES[M.mode].boss0, bossCount: 0, bossKills: 0, stage: 0, shake: 0, flash: 0,
+    spawnT: 1, nextBoss: MODES[M.mode].boss0, bossCount: 0, bossKills: 0, stage: 0, shake: 0, flash: 0, ult: 0, ultUsed: 0, combo: 0, comboT: 0, comboBest: 0, elites: 0,
     banner: { text: '', t: 0 }, choices: [], score: 0, newBest: false, lockT: 0,
     coinsEarned: 0, settled: false, chestsOpened: 0, bonusCoins: 0, nextEvent: 40, lastChest: 0, rerolls: 2 + M.shop.rrl, back: null, revives: M.shop.revive, vk: 0,
     md: MODES[M.mode], mid: MODES[M.mode].id, startLv: MODES[M.mode].id === 'rush' ? 3 : 0, muts: [], meteors: [], metT: 2, won: false, titan: false, lava: [], lavaT: 4, bliz: false
@@ -693,6 +696,7 @@ function newGame() {
 const input = { keys: {}, joy: null, dashQ: false, dashId: null };
 
 function startGame() {
+  if (G && G.sandbox) { startSandbox(); return; }
   restoreDaily();
   if (hasSavedRun()) { const bc = bankSavedRun(); if (bc) pendingToast = 'Прошлый забег завершён: +' + bc + ' искр'; }
   G = newGame();
@@ -704,7 +708,7 @@ function startGame() {
   if (pendingToast) { G.toasts.push({ s: pendingToast, t: 4 }); pendingToast = ''; }
   initAudio(); sfx('click');
 }
-function toMenu() { restoreDaily(); G = newGame(); input.joy = null; input.dashId = null; }
+function toMenu() { leaveSandbox(); restoreDaily(); G = newGame(); input.joy = null; input.dashId = null; }
 function pauseGame() { G.state = 'pause'; G.lockT = 0.25; input.joy = null; input.dashId = null; }
 function resumeGame() {
   G.state = 'play';
@@ -744,6 +748,12 @@ function buildChoices() {
 }
 function openLevelUp() {
   G.choices = buildChoices();
+  if (S.pick) {
+    const c = G.choices.find(x => x.kind === 'evo') || G.choices.find(x => x.kind === 'weapon') || G.choices[0];
+    c.apply(G.p); G.p.pick[c.title] = (G.p.pick[c.title] || 0) + 1;
+    floatText(G.p.x, G.p.y - 26, c.title, COL.green, 13); sfx('level');
+    return;
+  }
   G.state = 'levelup';
   G.lockT = 0.5;
   input.joy = null; input.dashQ = false; input.dashId = null;
@@ -774,7 +784,7 @@ function choose(i) {
 }
 
 function unlock(id) {
-  if (M.ach[id]) return;
+  if (M.ach[id] || (G && G.sandbox)) return;
   const a = ACH.find(x => x.id === id);
   if (!a) return;
   M.ach[id] = 1; M.coins += a.c; saveMeta();
@@ -803,6 +813,7 @@ const runCoins = () => Math.floor((Math.floor((Math.min(G.kills, 20000) / 4 + Ma
 function settleRun() {
   if (G.settled) return 0;
   G.settled = true;
+  if (G.sandbox) { G.coinsEarned = 0; G.score = G.kills * 10 + Math.floor(G.t) * 5 + G.bossKills * 100; return 0; }
   const c = runCoins();
   M.coins += c; G.coinsEarned = c;
   G.score = G.kills * 10 + Math.floor(G.t) * 5 + G.bossKills * 100;
@@ -820,17 +831,20 @@ function settleRun() {
     M.coins += G.dailyBonus; G.coinsEarned += G.dailyBonus;
     G.toasts.push({ s: 'Испытание дня пройдено: +' + G.dailyBonus + ' искр (серия ' + M.dailyStreak + ')', t: 5 });
   }
+  const before = G.coinsEarned;
+  progressRun();
   saveMeta();
-  return c + (G.dailyBonus || 0);
+  return c + (G.dailyBonus || 0) + (G.coinsEarned - before);
 }
 /* ───────────── сохранение забега ───────────── */
 const RUN_KEY = keyRun(PROF.cur);
-const RUN_FIELDS = ['t', 'kills', 'level', 'xp', 'xpNeed', 'pendingLv', 'nextBoss', 'bossCount', 'bossKills', 'stage', 'rerolls', 'revives', 'bonusCoins', 'nextEvent', 'lastChest', 'goldKills', 'dmgBy', 'dmgSum', 'dpsAvg', 'chestsOpened', 'enr', 'titan', 'daily', 'dailyKeep'];
+const RUN_FIELDS = ['t', 'kills', 'level', 'xp', 'xpNeed', 'pendingLv', 'nextBoss', 'bossCount', 'bossKills', 'stage', 'rerolls', 'revives', 'bonusCoins', 'nextEvent', 'lastChest', 'goldKills', 'dmgBy', 'dmgSum', 'dpsAvg', 'chestsOpened', 'enr', 'titan', 'daily', 'dailyKeep', 'ult', 'ultUsed', 'comboBest', 'elites'];
 function hasSavedRun() { try { return !!store.get(RUN_KEY); } catch (e) { return false; } }
 function savedRunInfo() { try { const r = JSON.parse(store.get(RUN_KEY)); return r && r.g ? { t: r.g.t, level: r.g.level, mode: r.mode } : null; } catch (e) { return null; } }
 function clearRun() { try { store.set(RUN_KEY, ''); } catch (e) { /* ничего */ } }
 function saveRun() {
-  if (!G || G.settled || G.state === 'dead' || G.state === 'recap' || ['menu', 'shop', 'ach', 'modes', 'codex', 'wiki', 'wikiv', 'profiles', 'daily'].includes(G.state) && !G.runLive) return;
+  if (G && G.sandbox) return;
+  if (!G || G.settled || G.state === 'dead' || G.state === 'recap' || ['menu', 'shop', 'ach', 'modes', 'codex', 'wiki', 'wikiv', 'profiles', 'daily', 'quests'].includes(G.state) && !G.runLive) return;
   if (G.t < 5) return;
   const pp = Object.assign({}, G.p); delete pp.x; delete pp.y;
   const g = {}; RUN_FIELDS.forEach(k => { g[k] = G[k]; });
@@ -873,7 +887,7 @@ function bankSavedRun() {
 }
 function win() {
   if (G.state === 'dead') return;
-  G.won = true; clearRun();
+  G.won = true; if (!G.sandbox) clearRun();
   G.state = 'dead'; G.lockT = 1.0;
   input.joy = null; input.dashId = null;
   G.bonusCoins += G.mid === 'marathon' ? 300 : G.mid === 'sprint' ? 120 : 150;
@@ -885,7 +899,7 @@ function win() {
   sfx('level'); buzz([60, 40, 60, 40, 120]);
 }
 function die() {
-  clearRun();
+  if (!G.sandbox) clearRun();
   G.state = 'dead';
   G.lockT = 0.8;
   input.joy = null; input.dashId = null;
@@ -894,7 +908,7 @@ function die() {
   sfx('die'); buzz([60, 40, 120]);
 }
 function quitRun() { saveRun(); G.settled = true; toMenu(); sfx('click'); }
-function endRun() { settleRun(); clearRun(); toMenu(); sfx('click'); }
+function endRun() { settleRun(); if (!G.sandbox) clearRun(); toMenu(); sfx('click'); }
 
 /* ───────────── враги ───────────── */
 function pickKind() {
@@ -954,7 +968,7 @@ function fireEnemy(x, y, dx, dy, speed, dmg) {
 }
 
 function hurt(dmg) {
-  if (G.state === 'dead') return;
+  if (G.state === 'dead' || (G.sandbox && G.sbx.god)) return;
   const p = G.p;
   if (p.shield) {
     p.shield = false;
@@ -1008,7 +1022,8 @@ function killEnemy(e) {
   if (e.dead) return;
   e.dead = true;
   G.kills++;
-  { const bk = e.type === 'boss' ? 'boss' + (e.pat || 0) : e.type; M.bestiary[bk] = (M.bestiary[bk] || 0) + 1; if (e.elite) M.bestiary.elite = (M.bestiary.elite || 0) + 1; }
+  onKill(e);
+  if (!G.sandbox) { const bk = e.type === 'boss' ? 'boss' + (e.pat || 0) : e.type; M.bestiary[bk] = (M.bestiary[bk] || 0) + 1; if (e.elite) M.bestiary.elite = (M.bestiary.elite || 0) + 1; }
   if (rk(G.p, 'fire') >= 3 && !G.inBlast && G.fires.some(f => (f.x - e.x) ** 2 + (f.y - e.y) ** 2 < (f.r + e.r) ** 2)) {
     G.inBlast = true;
     G.blasts.push({ x: e.x, y: e.y, max: 70, r: 0, life: 0.3, maxLife: 0.3, c: '#ff7a1f' });
@@ -1743,6 +1758,7 @@ function refundShop() {
 }
 const onOff = v => (v ? 'вкл' : 'выкл');
 const SET_ROWS = [
+  { name: 'Авто-выбор улучшений', desc: 'Игра сама берёт карточку: эволюцию, затем оружие', val: () => onOff(S.pick), act: () => { S.pick = S.pick ? 0 : 1; saveS(); sfx('click'); } },
   { name: 'Звук', desc: 'Все звуки игры', val: () => onOff(soundOn), act: () => toggleSound() },
   { name: 'Громкость', desc: 'Уровень звука', val: () => ['тихо', 'средне', 'громко'][S.vol], act: () => { S.vol = (S.vol + 1) % 3; saveS(); sfx('click'); } },
   { name: 'Вибрация', desc: 'Отклик при уроне и событиях', val: () => onOff(S.vib), act: () => { S.vib = S.vib ? 0 : 1; saveS(); sfx('click'); } },
@@ -1798,11 +1814,11 @@ function pickMode(i) {
 }
 
 /* ───────────── события ───────────── */
-function runEvent() {
+function runEvent(force) {
   const opts = ['bats', 'goblin', 'treasure'];
   if (G.t > 60) opts.push('rain');
   if (G.t > 100) opts.push('ring', 'ring');
-  const k = opts[Math.floor(Math.random() * opts.length)], p = G.p;
+  const k = force || opts[Math.floor(Math.random() * opts.length)], p = G.p;
   if (k === 'bats') {
     const side = Math.floor(Math.random() * 4), cnt = 14 + Math.min(16, Math.floor(G.t / 40));
     for (let i = 0; i < cnt; i++) {
@@ -1837,6 +1853,7 @@ function runEvent() {
 function update(dt) {
   const p = G.p;
   G.t += dt;
+  if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
   if (effT() >= enrageT() && !G.enr) { G.enr = true; G.banner = { text: 'ЯРОСТЬ! Враги растут с каждой минутой', t: 3.5 }; sfx('boss'); }
   if (G.enr && effT() >= enrageT() + 180) unlock('enr3');
   if (G.enr && G.state === 'play') {
@@ -2335,6 +2352,8 @@ function capture(e) { try { cv.setPointerCapture(e.pointerId); } catch (err) { /
 function beginPlayTouch(q, e, u) {
   if (inCircle(q, u.pause)) { pauseGame(); return; }
   if (inCircle(q, u.sound)) { toggleSound(); return; }
+  if (inCircle(q, ultBtn())) { useUlt(); return; }
+  if (G.sandbox && inRect(q, sbxBtn())) { openSbx(); return; }
   if (inCircle(q, u.dash)) { input.dashQ = true; input.dashId = e.pointerId; capture(e); return; }
   if (!input.joy) {
     input.joy = { id: e.pointerId, ox: q.x, oy: q.y, x: q.x, y: q.y };
@@ -2342,7 +2361,7 @@ function beginPlayTouch(q, e, u) {
   }
 }
 
-const LIST_STATES = { settings: 1, modes: 1, ach: 1, codex: 1, shop: 1, wiki: 1, wikiv: 1, profiles: 1 };
+const LIST_STATES = { settings: 1, modes: 1, ach: 1, codex: 1, shop: 1, wiki: 1, wikiv: 1, profiles: 1, sbx: 1 };
 let drag = null;
 function curList() {
   switch (G.state) {
@@ -2353,6 +2372,7 @@ function curList() {
     case 'shop': return shopLayout();
     case 'wiki': return wikiLayout();
     case 'wikiv': return wvLayout();
+    case 'sbx': return sbxLayout();
     case 'profiles': return profLayout();
   }
   return null;
@@ -2368,6 +2388,7 @@ function listTap(q) {
   const i = s.rows.findIndex(r => inRect(q, r));
   if (i < 0) return;
   switch (G.state) {
+    case 'sbx': sbxTap(i, q); break;
     case 'settings': SET_ROWS[i].act(); break;
     case 'modes': pickMode(i); break;
     case 'shop': shopAct(shopRows()[i]); break;
@@ -2397,6 +2418,8 @@ cv.addEventListener('pointerdown', e => {
       else if (inRect(q, m.ach)) { G.state = 'ach'; sfx('click'); }
       else if (inRect(q, m.mode)) { G.state = 'modes'; sfx('click'); }
       else if (inRect(q, m.diff)) cycleDiff();
+      else if (inRect(q, { x: W - 76, y: H - 30, w: 76, h: 30 })) devTap();
+      else if (DEV && inRect(q, { x: m.cx - 130, y: m.top + 494, w: 260, h: 28 })) startSandbox();
       else if (inRect(q, m.codex)) openWiki('menu');
       else if (inRect(q, m.prof)) { G.state = 'profiles'; profSel = Math.max(0, PROF.list.findIndex(p => p.id === PROF.cur)); sfx('click'); }
       else if (inRect(q, m.daily)) { G.state = 'daily'; sfx('click'); }
@@ -2441,8 +2464,21 @@ cv.addEventListener('pointerdown', e => {
       }
       break;
     }
+    case 'sbx': {
+      const sl = sbxLayout();
+      if (inRect(q, sl.back)) closeSbx();
+      else {
+        const t = sl.tabs.findIndex(r => inRect(q, r));
+        if (t >= 0) { sbxTab = t; sfx('click'); } else startDrag(e, q, sl);
+      }
+      break;
+    }
+    case 'quests':
+      if (inRect(q, questLayout().back)) { G.state = 'daily'; sfx('click'); }
+      break;
     case 'daily': {
       const dl = dailyLayout();
+      if (inRect(q, dl.quests)) { G.state = 'quests'; sfx('click'); return; }
       if (inRect(q, dl.back)) { G.state = 'menu'; sfx('click'); }
       else if (inRect(q, dl.start)) startDaily();
       break;
@@ -2551,6 +2587,7 @@ window.addEventListener('keydown', e => {
     else if (c === 'Enter' || c === 'Space' || c === 'KeyN') menuPlay();
     else if (c === 'ArrowLeft' || c === 'KeyA') heroStep(-1);
     else if (c === 'ArrowRight' || c === 'KeyD') heroStep(1);
+    else if (c === 'KeyK' && DEV) startSandbox();
     else if (c === 'KeyM') { G.state = 'shop'; sfx('click'); }
     else if (c === 'KeyT') { G.state = 'ach'; sfx('click'); }
     else if (c === 'KeyH') cycleDiff();
@@ -2588,6 +2625,10 @@ window.addEventListener('keydown', e => {
   else if (s === 'dead' && G.lockT <= 0 && (c === 'Enter' || c === 'KeyR')) startGame();
   else if (s === 'dead' && G.lockT <= 0 && c === 'Escape') toMenu();
   else if (s === 'play' && (c === 'KeyP' || c === 'Escape')) pauseGame();
+  else if (s === 'play' && (c === 'KeyQ' || c === 'KeyE')) useUlt();
+  else if (s === 'play' && c === 'KeyB' && G.sandbox) openSbx();
+  else if (s === 'sbx' && (c === 'KeyB' || c === 'Escape')) closeSbx();
+  else if (s === 'quests' && (c === 'Escape' || c === 'Backspace')) { G.state = 'daily'; sfx('click'); }
   else if (s === 'pause' && (c === 'KeyP' || c === 'Escape' || c === 'Enter')) resumeGame();
   else if (s === 'levelup' && G.lockT <= 0 && /^(Digit|Numpad)[1-3]$/.test(c)) choose(Number(c.slice(-1)) - 1);
   else if (s === 'levelup' && G.lockT <= 0 && c === 'KeyR') reroll();
@@ -3337,7 +3378,7 @@ function drawMenu() {
   const m = menuLayout(), cx = m.cx, top = m.top, pulse = 0.5 + 0.5 * Math.sin(uiTime * 3);
   const title = 'NEON SURVIVORS';
   txt(title, cx, top + 52, fitSize(title, W - 48, 52, 800), 'rgb(' + Math.round(125 + 100 * pulse) + ',' + Math.round(249 - 60 * pulse) + ',255)', 'center', 800);
-  txt('Выживай. Прокачивайся. Побеждай боссов.', cx, top + 86, fitSize('Выживай. Прокачивайся. Побеждай боссов.', W - 40, 15, 600), COL.dim, 'center', 600);
+  drawRankBar(cx - 110, top + 84, 220);
   coinLabel(M.coins, W - 16, 24, 18, 'right');
 
   // выбор героя
@@ -3374,10 +3415,11 @@ function drawMenu() {
   button(m.daily, dailyDone() ? 'Испытание ✓' : 'Испытание дня', dailyDone() ? 'rgba(92,255,157,0.16)' : 'rgba(255,209,102,0.2)', true, dailyDone() ? COL.green : COL.gold);
   button(m.settings, 'Настройки', 'rgba(232,236,255,0.1)', true, COL.ink);
   const hint = isTouch ? 'Зажми и тяни палец. Рывок и пауза: кнопки на экране' : 'Enter играть · M магазин · G режимы · W энциклопедия · P профили · Y испытание';
-  txt(hint, cx, top + 503, fitSize(hint, W - 24, 13, 600), COL.ink, 'center', 600);
+  if (DEV) button({ x: cx - 130, y: top + 494, w: 260, h: 28 }, 'ПЕСОЧНИЦА', 'rgba(255,209,102,0.85)', true);
+  else txt(hint, cx, top + 503, fitSize(hint, W - 24, 13, 600), COL.ink, 'center', 600);
   const mbm = M.mbest[bestKey(md.id)], tight = H - top < 570;
   const rec = mbm && mbm.score ? 'Рекорд ' + mbm.score + (mbm.time ? '  ·  лучшее время ' + fmtT(mbm.time) : '') : '';
-  if (rec) txt(rec, cx, tight ? H - 14 : top + 526, fitSize(rec, W - 24, 14, 800), COL.gold, 'center', 800);
+  if (rec) txt(rec, cx, tight ? H - 10 : top + 534, fitSize(rec, W - 24, 14, 800), COL.gold, 'center', 800);
   txt(VERSION_LABEL, W - 10, H - 12, 12, COL.dim, 'right', 600);
   if (!(rec && tight)) txt('Герои ' + M.heroes.filter(Boolean).length + '/' + HEROES.length + ' · режимы ' + M.modes.filter(Boolean).length + '/' + MODES.length + ' · награды ' + Object.keys(M.ach).length + '/' + ACH.length, 10, H - 12, 11, COL.dim, 'left', 600);
 }
@@ -3449,10 +3491,14 @@ function drawAch() {
   button(s.back, 'Назад', COL.cyan, true);
 }
 
-function drawToasts(y0) {
+function drawToasts(y0, dir = 1) {
   G.toasts.forEach((t, i) => {
     ctx.globalAlpha = clamp(t.t, 0, 1);
-    txt(t.s, W / 2, y0 + i * 26, fitSize(t.s, W - 40, 18, 800), COL.gold);
+    const fs = fitSize(t.s, W - 40, 18, 800), y = y0 + i * 28 * dir;
+    ctx.font = '800 ' + fs + 'px ' + FONT;
+    const tw = ctx.measureText(t.s).width;
+    rrect((W - tw) / 2 - 12, y - 13, tw + 24, 26, 13, 'rgba(10,11,28,0.92)');
+    txt(t.s, W / 2, y, fs, COL.gold);
   });
   ctx.globalAlpha = 1;
 }
@@ -3702,11 +3748,15 @@ function wikiData() {
   add('Зоны', COL.cyan, 'Арена меняет цвет каждые 2 минуты', () => [Pp('Каждые 2 минуты арена переходит в новую зону. Это только внешний вид, сложность растёт плавно.')].concat(STAGE_NAMES.map((n, i) => Kk(fmtT(i * 120), n))));
   add('Управление', COL.green, 'Телефон и клавиатура', () => [Hh('Телефон'), Bb('Палец слева: плавающий джойстик, подставляется там, где коснёшься.'),
     Bb('Кнопка рывка справа (в режиме левши слева): короткая неуязвимость и быстрый уход от удара.'), Bb('Улучшения выбираются касанием по карточке.'),
-    Hh('Клавиатура'), Bb('WASD или стрелки: движение. Пробел: рывок.'), Bb('P или Esc: пауза. 1, 2, 3: выбор улучшения. R: обновить выбор, X: пропустить.'),
+    Hh('Клавиатура'), Bb('WASD или стрелки: движение. Пробел: рывок.'), Bb('Q или E: ульта.'), Bb('P или Esc: пауза. 1, 2, 3: выбор улучшения. R: обновить выбор, X: пропустить.'),
     Bb('В меню: Enter: играть, M: магазин, G: режимы, T: награды, H: сложность, W: энциклопедия, P: профили, Y: испытание дня, S: настройки.')]);
   add('Сохранение и профили', COL.cyan, 'Прогресс и забег не пропадают', () => [Pp('Забег сохраняется каждые 10 секунд и при сворачивании, поэтому из меню можно вернуться через «Продолжить».'),
     Pp('Профили хранят прогресс отдельно: искры, героев, награды и рекорды. Они лежат в памяти этого браузера. Чтобы перенести прогресс на другое устройство, открой «Настройки» → «Копировать сохранение», а на другом устройстве «Загрузить сохранение».'),
     Kk('Активный профиль', (PROF.list.find(p => p.id === PROF.cur) || { name: '' }).name)]);
+  add('Ульта и серии', '#ff5ad1', 'Неоновый взрыв и бонус опыта', () => [Hh('Ульта'), Pp('Шкала заряжается убийствами (босс даёт четверть). Когда она полная, нажми розовую кнопку над рывком или клавишу Q.'), Bb('Уничтожает обычных врагов на арене, сильно ранит элиту, боссам снимает 7% здоровья.'), Bb('Стирает вражеские пули и даёт 2 секунды неуязвимости.'), Bb('Каждое использование делает следующий заряд дороже.'),
+    Hh('Серии убийств'), Pp('Убивай без перерывов дольше 2.5 секунды: растёт счётчик серии, а опыт за врагов увеличивается до +25%.')]);
+  add('Ранг и задания', COL.gold, 'Прогресс аккаунта и три цели на день', () => [Pp('После каждого забега профиль получает опыт аккаунта. Новый ранг даёт искры (150 × номер ранга).'), Kk('Твой ранг', accRank() + ' «' + rankTitle(accRank()) + '»'),
+    Hh('Задания дня'), Pp('Каждый день три задания по 200 искр, за все три ещё 300. Они открываются из экрана «Испытание дня».')].concat(todayQuests().list.map(it => { const q = QUESTS.find(x => x.k === it.k); return Bb((it.done ? '✓ ' : '') + q.name); })));
   add('Испытание дня', '#ffd166', 'Новый режим и сложность каждый день', () => { const d = dailyInfo(); return [Pp('Каждый день игра выбирает один режим и сложность, одинаковые для всех. За прохождение первый раз в день даёт бонус искр.'),
     Bb('Нужно продержаться 4 минуты или победить в режиме.'), Bb('Бонус растёт с каждым днём серии (до +500).'),
     Kk('Сегодня', MODES[d.mode].name + ', ' + DIFF[d.diff].name), Kk('Награда', d.reward + ' искр'), Kk('Серия', M.dailyStreak + ' дн.'), Kk('Пройдено всего', M.dailyTotal)]; });
@@ -3726,7 +3776,7 @@ function wikiData() {
   cats[3].forEach((e, i) => { e.ic = ['e', 'boss' + i]; });
   cats[4].forEach((e, i) => { e.ic = ['h', i]; });
   cats[5].forEach((e, i) => { e.ic = ['g', 'm_' + MODES[i].id]; });
-  const MG = { 'Сложности': 'skull', 'Ярость': 'fire', 'Адаптивная сложность': 'gauge', 'Эволюции и ранги': 'star', 'Кристаллы и предметы': 'gem', 'Элитные враги': 'crown', 'События': 'bolt', 'Мутаторы Хаоса': 'm_chaos', 'Слоты оружия': 'grid', 'Искры и магазин': 'coin', 'Зоны': 'planet', 'Управление': 'pad', 'Сохранение и профили': 'disk', 'Испытание дня': 'calendar', 'Награды': 'trophy', 'Рекорды и статистика': 'chart' };
+  const MG = { 'Сложности': 'skull', 'Ярость': 'fire', 'Адаптивная сложность': 'gauge', 'Эволюции и ранги': 'star', 'Кристаллы и предметы': 'gem', 'Элитные враги': 'crown', 'События': 'bolt', 'Мутаторы Хаоса': 'm_chaos', 'Слоты оружия': 'grid', 'Искры и магазин': 'coin', 'Зоны': 'planet', 'Управление': 'pad', 'Сохранение и профили': 'disk', 'Испытание дня': 'calendar', 'Ульта и серии': 'burst', 'Ранг и задания': 'trophy', 'Награды': 'trophy', 'Рекорды и статистика': 'chart' };
   cats[6].forEach(e => { e.ic = ['g', MG[e.title] || 'book']; });
   WIKI_C = cats;
   return cats;
@@ -3924,7 +3974,7 @@ function restoreDaily() {
 }
 function dailyLayout() {
   const top = H < 600 ? 0 : (H - 540) / 2, cw = Math.min(W - 32, 380), cx = W / 2;
-  return { top, panel: { x: cx - cw / 2, y: top + 100, w: cw, h: 260 }, start: { x: cx - 130, y: top + 380, w: 260, h: 52 }, back: { x: cx - 100, y: top + 446, w: 200, h: 44 } };
+  return { top, panel: { x: cx - cw / 2, y: top + 100, w: cw, h: 260 }, start: { x: cx - 130, y: top + 380, w: 260, h: 52 }, quests: { x: cx - 130, y: top + 446, w: 126, h: 44 }, back: { x: cx + 4, y: top + 446, w: 126, h: 44 } };
 }
 function drawDaily() {
   const l = dailyLayout(), p = l.panel, d = dailyInfo(), md = MODES[d.mode], df = DIFF[d.diff], done = dailyDone(), cx = W / 2;
@@ -3941,6 +3991,7 @@ function drawDaily() {
   txt(cond, cx, p.y + 228, fitSize(cond, p.w - 30, 14, 600), COL.ink, 'center', 600);
   if (done) { txt('Сегодня уже пройдено ✓', cx, l.start.y - 14, 14, COL.green, 'center', 800); }
   button(l.start, done ? 'Играть ещё раз (без награды)' : 'НАЧАТЬ', done ? 'rgba(92,255,157,0.5)' : COL.green, true);
+  button(l.quests, 'Задания ' + todayQuests().list.filter(x => x.done).length + '/3', 'rgba(92,255,157,0.2)', true, COL.green);
   button(l.back, 'Назад', COL.cyan, true);
 }
 
@@ -4094,6 +4145,274 @@ function cardIcon(c, x, y, rad, color) {
   if (c.kind === 'evo') disc(x, y, rad + 4, null, COL.gold, 2.5);
 }
 
+/* ───────────── 2.0: серии, ульта, ранг, задания ───────────── */
+const RANK_NAMES = ['Новичок', 'Боец', 'Охотник', 'Ветеран', 'Мастер', 'Элита', 'Легенда', 'Неоновый бог'];
+const rankNeed = r => 250 * (r - 1) * r;
+const accRank = () => Math.floor((1 + Math.sqrt(1 + 4 * (M.axp || 0) / 250)) / 2);
+const rankTitle = r => RANK_NAMES[Math.min(RANK_NAMES.length - 1, Math.floor((r - 1) / 3))];
+const comboMul = () => 1 + Math.min(0.25, (G.combo || 0) / 400);
+const ultNeed = () => 120 + 60 * (G.ultUsed || 0);
+function onKill(e) {
+  G.combo = (G.combo || 0) + 1; G.comboT = 2.5;
+  if (G.combo > (G.comboBest || 0)) G.comboBest = G.combo;
+  if (e.elite) G.elites = (G.elites || 0) + 1;
+  if (e.xp) e.xp *= comboMul();
+  if (!G.ultLock) G.ult = Math.min(1, (G.ult || 0) + (e.type === 'boss' ? 0.25 : 1 / ultNeed()));
+}
+function useUlt() {
+  if (G.state !== 'play') return;
+  if ((G.ult || 0) < 1) { sfx('nope'); return; }
+  const p = G.p;
+  G.ult = 0; G.ultUsed++; G.ultLock = true;
+  p.invuln = Math.max(p.invuln, 2);
+  G.ebullets.length = 0;
+  G.enemies.slice().forEach(e => {
+    if (e.dead || e.type === 'goblin') return;
+    e.hp -= e.maxHp * (e.type === 'boss' ? 0.07 : e.elite ? 0.6 : 1); e.flash = 0.15;
+    if (e.hp <= 0) killEnemy(e);
+  });
+  G.ultLock = false;
+  [90, 220, 380].forEach(r => G.rings.push({ x: p.x, y: p.y, r: 10, max: r, dmg: 0, hit: new Set(), c: '#ff5ad1' }));
+  burst(p.x, p.y, '#ff5ad1', 50, 420, 0.8);
+  G.flash = 0.25; G.shake = 16; G.banner = { text: 'НЕОНОВЫЙ ВЗРЫВ!', t: 1.4 };
+  sfx('boss'); buzz([40, 30, 80]);
+}
+const ultBtn = () => { const d = layoutUI().dash; return { x: d.x, y: d.y - 100, r: 30, hit: 42 }; };
+const sbxBtn = () => ({ x: W / 2 - 60, y: H - 44, w: 120, h: 34 });
+function drawUltHud() {
+  const b = ultBtn(), k = clamp(G.ult || 0, 0, 1), on = k >= 1, pulse = 0.5 + 0.5 * Math.sin(uiTime * 6);
+  disc(b.x, b.y, b.r, on ? 'rgba(255,90,209,' + (0.25 + 0.2 * pulse) + ')' : 'rgba(255,90,209,0.07)', 'rgba(255,90,209,0.55)', 2);
+  if (k > 0) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r - 5, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.lineWidth = 4; ctx.strokeStyle = on ? '#ff5ad1' : '#8a2f73'; ctx.stroke(); }
+  drawGlyph('burst', b.x, b.y, 11, on ? '#fff' : COL.dim);
+  if ((G.combo || 0) >= 10) {
+    const a = Math.min(1, G.comboT);
+    ctx.globalAlpha = a;
+    txt('СЕРИЯ ×' + G.combo, W - 14, 164, 18, COL.gold, 'right', 800);
+    txt('опыт +' + Math.round((comboMul() - 1) * 100) + '%', W - 14, 182, 11, COL.dim, 'right', 600);
+    ctx.globalAlpha = 1;
+  }
+  if (G.sandbox) button(sbxBtn(), 'Панель (B)', 'rgba(255,209,102,0.85)', true);
+}
+
+const QUESTS = [
+  { k: 'kills', name: 'Победи врагов', goal: 1500, sum: true },
+  { k: 'boss', name: 'Победи боссов', goal: 4, sum: true },
+  { k: 'runs', name: 'Сыграй забеги (от 1 минуты)', goal: 3, sum: true },
+  { k: 'time', name: 'Продержись 6 минут за забег', goal: 6 },
+  { k: 'level', name: 'Достигни 25 уровня за забег', goal: 25 },
+  { k: 'ult', name: 'Используй ульту', goal: 4, sum: true },
+  { k: 'combo', name: 'Собери серию убийств', goal: 120 },
+  { k: 'elite', name: 'Победи элитных врагов', goal: 8, sum: true }
+];
+function todayQuests() {
+  const day = dayStr();
+  if (!M.quests || M.quests.day !== day) {
+    let h = 11; for (let i = 0; i < day.length; i++) h = (Math.imul(h, 33) + day.charCodeAt(i)) >>> 0;
+    const pool = QUESTS.map(q => q.k), list = [];
+    while (list.length < 3) { h = (Math.imul(h, 1103515245) + 12345) >>> 0; list.push({ k: pool.splice((h >>> 8) % pool.length, 1)[0], prog: 0, done: false }); }
+    M.quests = { day, list, bonus: false };
+    saveMeta();
+  }
+  return M.quests;
+}
+/* вызывается из settleRun: опыт аккаунта и задания */
+function progressRun() {
+  const q = todayQuests(), before = accRank();
+  const val = { kills: G.kills, boss: G.bossKills, runs: G.t >= 60 ? 1 : 0, time: Math.floor(G.t / 60), level: G.level, ult: G.ultUsed || 0, combo: G.comboBest || 0, elite: G.elites || 0 };
+  let gain = Math.floor(G.kills / 5 + G.t + G.bossKills * 60), coins = 0;
+  q.list.forEach(it => {
+    const d = QUESTS.find(x => x.k === it.k);
+    if (!d || it.done) return;
+    it.prog = d.sum ? it.prog + val[it.k] : Math.max(it.prog, val[it.k]);
+    if (it.prog >= d.goal) { it.done = true; coins += 200; gain += 150; G.toasts.push({ s: 'Задание выполнено: ' + d.name + '  +200', t: 4 }); }
+  });
+  if (!q.bonus && q.list.every(x => x.done)) { q.bonus = true; coins += 300; G.toasts.push({ s: 'Все задания дня! +300 искр', t: 4 }); }
+  M.axp = (M.axp || 0) + gain;
+  const after = accRank();
+  if (after > before) {
+    let rc = 0; for (let r = before + 1; r <= after; r++) rc += 150 * r;
+    coins += rc; G.toasts.push({ s: 'Новый ранг ' + after + ' «' + rankTitle(after) + '»  +' + rc + ' искр', t: 5 });
+  }
+  G.accGain = gain;
+  M.coins += coins; G.coinsEarned += coins;
+}
+function questLayout() {
+  const top = H < 600 ? 0 : (H - 540) / 2, w = Math.min(W - 32, 440), x = (W - w) / 2;
+  return { top, x, w, rows: [0, 1, 2].map(i => ({ x, y: top + 162 + i * 82, w, h: 72 })), back: { x: W / 2 - 100, y: top + 446, w: 200, h: 44 } };
+}
+function drawRankBar(x, y, w) {
+  const r = accRank(), a = rankNeed(r), b = rankNeed(r + 1), k = clamp(((M.axp || 0) - a) / (b - a), 0, 1);
+  txt('Ранг ' + r + ' · ' + rankTitle(r), x + w / 2, y, 13, COL.gold, 'center', 800);
+  rrect(x, y + 10, w, 5, 2.5, '#343a70');
+  if (k > 0) rrect(x, y + 10, Math.max(5, w * k), 5, 2.5, COL.gold);
+}
+function drawQuests() {
+  const l = questLayout(), q = todayQuests();
+  txt('ЗАДАНИЯ ДНЯ', W / 2, l.top + 40, fitSize('ЗАДАНИЯ ДНЯ', W - 40, 32, 800), COL.green);
+  drawRankBar(l.x + 40, l.top + 90, l.w - 80);
+  txt('Каждое задание: 200 искр. Все три: ещё +300', W / 2, l.top + 136, fitSize('Каждое задание: 200 искр. Все три: ещё +300', W - 32, 13, 600), COL.dim, 'center', 600);
+  q.list.forEach((it, i) => {
+    const d = QUESTS.find(x => x.k === it.k), r = l.rows[i];
+    if (!d) return;
+    rowCard(r, COL.green, it.done);
+    iconTile(r.x + 10, r.y + 14, 44, it.done ? COL.green : COL.gold, 'g', it.done ? 'trophy' : 'star');
+    txtFit(d.name, r.x + 66, r.y + 22, r.w - 78, 16, '#fff', 'left');
+    const k = clamp(it.prog / d.goal, 0, 1);
+    rrect(r.x + 66, r.y + 42, r.w - 150, 8, 4, '#1a1d3f');
+    if (k > 0) rrect(r.x + 66, r.y + 42, Math.max(8, (r.w - 150) * k), 8, 4, it.done ? COL.green : COL.gold);
+    txt(it.done ? 'готово' : Math.min(it.prog, d.goal) + ' / ' + d.goal, r.x + r.w - 12, r.y + 46, 13, it.done ? COL.green : COL.ink, 'right', 800);
+  });
+  button(l.back, 'Назад', COL.cyan, true);
+}
+
+/* ───────────── песочница ───────────── */
+let DEV = false; try { DEV = localStorage.getItem('ns_dev') === '1'; } catch (e) { /* ничего */ }
+let devTaps = 0, devTapT = 0;
+function devTap() {
+  if (DEV) { startSandbox(); return; }
+  devTaps = uiTime - devTapT < 1.5 ? devTaps + 1 : 1; devTapT = uiTime;
+  if (devTaps >= 7) {
+    DEV = true; try { localStorage.setItem('ns_dev', '1'); } catch (e) { /* ничего */ }
+    sfx('buy'); toast('Песочница открыта! Кнопка теперь в меню');
+  } else if (devTaps >= 4) toast('Ещё ' + (7 - devTaps) + '…');
+}
+function startSandbox(opts) {
+  const prev = G && G.sandbox ? G : null;
+  const keep = prev ? prev.sbxKeep : { mode: M.mode, diff: M.diff, hero: M.hero };
+  if (opts) { if (opts.mode !== undefined) M.mode = opts.mode; if (opts.diff !== undefined) M.diff = opts.diff; if (opts.hero !== undefined) M.hero = opts.hero; }
+  G = newGame();
+  G.sandbox = true; G.sbxKeep = keep;
+  G.sbx = prev ? prev.sbx : { god: true, ts: 1, spawn: false };
+  G.runLive = true; G.state = 'play'; G.pendingLv = 0;
+  G.banner = { text: 'ПЕСОЧНИЦА: награды и прогресс отключены', t: 2.5 };
+  input.joy = null; input.dashQ = false; input.dashId = null;
+  initAudio(); sfx('click');
+}
+function leaveSandbox() {
+  if (!G || !G.sandbox || !G.sbxKeep) return;
+  M.mode = G.sbxKeep.mode; M.diff = G.sbxKeep.diff; M.hero = G.sbxKeep.hero; saveMeta();
+}
+function openSbx() { G.state = 'sbx'; input.joy = null; input.dashId = null; sfx('click'); }
+function closeSbx() { G.state = 'play'; sfx('click'); }
+/* пересобрать героя: нужно, чтобы отбирать пассивки */
+function sbxRebuild() {
+  const old = G.p, np = newGame().p;
+  np.x = old.x; np.y = old.y; np.w = Object.assign({}, old.w); np.evo = Object.assign({}, old.evo); np.rank = Object.assign({}, old.rank);
+  np.pick = Object.assign({}, old.pick);
+  UPGRADES.concat([FALLBACK]).forEach(u => { if (u.kind !== 'weapon') for (let i = 0; i < (old.pick[u.title] || 0); i++) u.apply(np); });
+  np.shield = np.w.shield > 0; np.shieldT = 0;
+  np.hp = Math.min(np.maxHp, Math.max(1, old.hp));
+  G.p = np;
+}
+const SBX_TABS = ['Игрок', 'Оружие', 'Эволюции', 'Пассивки', 'Враги', 'События', 'Герои', 'Режимы'];
+let sbxTab = 0;
+function sbxSetWeapon(id, lv) {
+  const up = UPGRADES.find(u => u.wid === id), p = G.p;
+  p.w[id] = clamp(lv, 0, up.maxLv);
+  if (id === 'shield') { p.shield = p.w[id] > 0; p.shieldT = 0; }
+  if (!p.w[id]) { const ev = EVOS.find(e => e.w === id); if (ev) { delete p.evo[ev.id]; delete p.rank[ev.id]; } }
+}
+/* уровень эволюции: 0 нет, 1 есть, 2..4 ранги */
+function sbxSetEvo(ev, st) {
+  const p = G.p; st = (st + 5) % 5;
+  if (!st) { delete p.evo[ev.id]; delete p.rank[ev.id]; return; }
+  sbxSetWeapon(ev.w, ev.wmax); p.evo[ev.id] = true; p.rank[ev.id] = st - 1;
+}
+function sbxSpawn(kind, n, pat) {
+  for (let i = 0; i < n; i++) {
+    if (G.enemies.length > 400) break;
+    const a = Math.random() * TAU, d = rand(180, 260);
+    if (kind === 'boss') G.bossCount = pat;
+    spawnEnemy(kind, clamp(G.p.x + Math.cos(a) * d, 10, W - 10), clamp(G.p.y + Math.sin(a) * d, 10, H - 10));
+  }
+}
+function sbxRows() {
+  const p = G.p, s = G.sbx, out = [], row = (title, sub, icon, val, act, minus, ml) => out.push({ title, sub, icon, val, act, minus, ml });
+  const wic = Object.fromEntries(WEAPON_ICONS), yn = v => (v ? 'вкл' : 'выкл');
+  if (sbxTab === 0) {
+    row('Бессмертие', 'Урон по герою не проходит', ['g', 'shield', COL.cyan], yn(s.god), () => { s.god = !s.god; });
+    row('Автоспавн', 'Обычные волны, боссы и события', ['g', 'm_horde', COL.pink], yn(s.spawn), () => { s.spawn = !s.spawn; G.nextBoss = G.t + 30; G.nextEvent = G.t + 30; G.spawnT = 1; });
+    row('Скорость времени', 'Замедлить или ускорить игру', ['g', 'speed', COL.gold], '×' + s.ts, () => { s.ts = s.ts === 0.5 ? 1 : s.ts === 1 ? 2 : s.ts === 2 ? 4 : 0.5; });
+    row('Уровень ' + G.level, 'Карточки появятся после закрытия панели', ['g', 'star', COL.green], '+1', () => { G.pendingLv++; }, () => { G.pendingLv += 10; }, '+10');
+    row('Время ' + fmtT(G.t), 'Влияет на силу врагов', ['g', 'calendar', COL.cyan], '+1 мин', () => { G.t += 60; }, () => { G.t += 600; }, '+10м');
+    row('Лечение', Math.ceil(p.hp) + ' / ' + p.maxHp + ' HP', ['g', 'medkit', COL.green], 'полное', () => { p.hp = p.maxHp; });
+    row('Зарядить ульту', 'Неоновый взрыв: клавиша Q', ['g', 'burst', '#ff5ad1'], Math.round((G.ult || 0) * 100) + '%', () => { G.ult = 1; });
+    row('Убить всех врагов', 'Вместе с боссами', ['g', 'skull', COL.pink], G.enemies.length + '', () => { G.ultLock = true; G.enemies.slice().forEach(e => killEnemy(e)); G.ultLock = false; });
+    row('Очистить арену', 'Убрать врагов, пули и предметы без наград', ['g', 'gear', COL.dim], '', () => { ['enemies', 'ebullets', 'gems', 'meteors', 'fires', 'mines', 'towers', 'totems', 'holes'].forEach(k => { if (G[k]) G[k].length = 0; }); });
+    row('Сбросить сборку', 'Герой как в начале забега', ['g', 'disk', COL.gold], '', () => { startSandbox({}); openSbx(); });
+    row('+10 000 искр', 'Настоящие, в твой профиль', ['g', 'coin', COL.gold], M.coins + '', () => { M.coins += 10000; saveMeta(); });
+    row('Открыть всё', 'Все герои и режимы, в твой профиль', ['g', 'trophy', COL.gold], '', () => { HEROES.forEach((h, i) => { M.heroes[i] = 1; }); MODES.forEach((m, i) => { M.modes[i] = 1; }); saveMeta(); toast('Открыты все герои и режимы'); });
+  } else if (sbxTab === 1) {
+    UPGRADES.filter(u => u.kind === 'weapon').forEach(u => {
+      const id = u.wid, lv = p.w[id] || 0;
+      row(u.title, 'Нажми: +1 уровень (макс. ' + u.maxLv + ')', ['g', id, wic[id] || COL.gold], lv ? 'ур. ' + lv : 'нет', () => sbxSetWeapon(id, lv + 1), () => sbxSetWeapon(id, lv - 1), '−');
+    });
+  } else if (sbxTab === 2) {
+    EVOS.forEach(ev => {
+      const st = p.evo[ev.id] ? 1 + (p.rank[ev.id] || 0) : 0;
+      row(ev.title, ev.desc, ['g', ev.w, COL.gold], st === 0 ? 'нет' : st === 1 ? 'есть' : 'ранг ' + ROMAN[st - 1], () => sbxSetEvo(ev, st + 1), () => sbxSetEvo(ev, st - 1), '−');
+    });
+  } else if (sbxTab === 3) {
+    UPGRADES.filter(u => u.kind !== 'weapon').forEach(u => {
+      const n = p.pick[u.title] || 0;
+      row(u.title, u.desc(p), ['g', PGLYPH[u.title] || 'bolt', KIND_STYLE[u.kind].c], '×' + n,
+        () => { u.apply(p); p.pick[u.title] = n + 1; }, () => { if (n) { p.pick[u.title] = n - 1; sbxRebuild(); } }, '−');
+    });
+  } else if (sbxTab === 4) {
+    Object.keys(EN_DOC).forEach(k => row(EN_DOC[k][0], 'Нажми: один. Кнопка: десять', ['e', k, ENEMY_TYPES[k].color], '', () => sbxSpawn(k, 1), () => sbxSpawn(k, 10), '×10'));
+    BOSS_NAMES.forEach((n, i) => row('Босс ' + n, BOSS_DOC[i], ['e', 'boss' + i, BOSS_COLORS[i]], '', () => sbxSpawn('boss', 1, i)));
+  } else if (sbxTab === 5) {
+    [['bats', 'Стая мышей', 'bolt'], ['goblin', 'Золотой гоблин', 'coin'], ['treasure', 'Четыре гоблина', 'gem'], ['rain', 'Метеоритный дождь', 'meteor'], ['ring', 'Окружение', 'nova']].forEach(([k, n, g]) =>
+      row(n, 'Запустить событие', ['g', g, '#ffb347'], '', () => { runEvent(k); closeSbx(); }));
+    MUTS.forEach(m => {
+      const on = G.muts.indexOf(m) >= 0;
+      row('Мутатор: ' + m.name, m.desc, ['g', 'm_chaos', '#c58bff'], yn(on), () => { if (on) G.muts.splice(G.muts.indexOf(m), 1); else G.muts.push(m); });
+    });
+  } else if (sbxTab === 6) {
+    HEROES.forEach((h, i) => row(h.name, h.desc, ['h', i, h.color], M.hero === i ? 'выбран' : '', () => { startSandbox({ hero: i }); openSbx(); }));
+  } else {
+    DIFF.forEach((d, i) => row('Сложность: ' + d.name, 'Перезапустит песочницу', ['g', 'skull', d.c], M.diff === i ? 'выбрана' : '', () => { startSandbox({ diff: i }); openSbx(); }));
+    MODES.forEach((m, i) => row(m.name, m.desc, ['g', 'm_' + m.id, m.c], M.mode === i ? 'выбран' : '', () => { startSandbox({ mode: i }); openSbx(); }));
+  }
+  return out;
+}
+function sbxLayout() {
+  const cols = W < 640 ? 4 : 8, w = Math.min(W - 24, 800), tw = w / cols, rows = Math.ceil(SBX_TABS.length / cols);
+  const l = listLayout(sbxRows().length, rows * 34 - 26, 'sbx' + sbxTab);
+  l.tabs = SBX_TABS.map((_, i) => ({ x: (W - w) / 2 + (i % cols) * tw + 2, y: 10 + 58 + Math.floor(i / cols) * 34, w: tw - 4, h: 30 }));
+  return l;
+}
+const sbxMinus = r => ({ x: r.x + r.w - 54, y: r.y + 9, w: 46, h: r.h - 18 });
+function sbxTap(i, q) {
+  const s = sbxLayout(), r = s.rows[i], it = sbxRows()[i];
+  if (!it) return;
+  if (it.minus && inRect(q, sbxMinus(r))) it.minus(); else it.act();
+  sfx('click');
+}
+function drawSbx() {
+  ctx.fillStyle = 'rgba(7,8,20,0.93)'; ctx.fillRect(0, 0, W, H);
+  const s = sbxLayout(), rows = sbxRows();
+  txt('ПЕСОЧНИЦА', W / 2, s.top + 30, 28, COL.gold);
+  s.tabs.forEach((t, i) => {
+    const on = i === sbxTab;
+    rrect(t.x, t.y, t.w, t.h, 10, on ? 'rgba(255,209,102,0.25)' : COL.panel, on ? COL.gold : '#2c3055', 2);
+    txtFit(SBX_TABS[i], t.x + t.w / 2, t.y + t.h / 2 + 1, t.w - 6, 14, on ? '#fff' : COL.dim, 'center', 800, 10);
+  });
+  listBegin(s);
+  rows.forEach((it, i) => {
+    const r = s.rows[i];
+    if (r.y > s.view.y + s.view.h || r.y + r.h < s.view.y) return;
+    rowCard(r, it.icon[2], false);
+    iconTile(r.x + 6, r.y + 8, 40, it.icon[2], it.icon[0], it.icon[1]);
+    const mw = it.minus ? 60 : 8;
+    rowText(r, r.x + 52, it.title, '#fff', it.sub, r.w - 52 - mw - 62, 0);
+    if (it.val) txtFit(String(it.val), r.x + r.w - mw - 4, r.y + r.h / 2, 60, 14, COL.gold, 'right', 800, 10);
+    if (it.minus) { const b = sbxMinus(r); rrect(b.x, b.y, b.w, b.h, 9, 'rgba(232,236,255,0.1)', '#4a507f', 1.5); txtFit(it.ml, b.x + b.w / 2, b.y + b.h / 2 + 1, b.w - 6, 18, '#fff', 'center', 800, 11); }
+  });
+  listEnd(s);
+  button(s.back, 'В игру', COL.green, true);
+}
+
 function drawCodex() {
   const s = listLayout(EVOS.length), top = s.top, nE = EVOS.filter(e => M.evos[e.id]).length;
   txt('ЭВОЛЮЦИИ', W / 2, top + 40, 32, '#ff5ad1');
@@ -4204,9 +4523,9 @@ function drawRecap() {
 function draw() {
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   ctx.globalAlpha = 1;
-  const si = ({ menu: 1, shop: 1, ach: 1, settings: 1, codex: 1, modes: 1, wiki: 1, wikiv: 1, profiles: 1, daily: 1 })[G.state] ? 0 : Math.min(STAGES.length - 1, Math.floor(G.t / 120));
+  const si = ({ menu: 1, shop: 1, ach: 1, settings: 1, codex: 1, modes: 1, wiki: 1, wikiv: 1, profiles: 1, daily: 1, quests: 1 })[G.state] ? 0 : Math.min(STAGES.length - 1, Math.floor(G.t / 120));
   drawBackdrop(si);
-  if (G.state === 'menu') { drawMenu(); drawToasts(H - 60); return; }
+  if (G.state === 'menu') { drawMenu(); drawToasts(H - 36, -1); return; }
   if (G.state === 'shop') { drawShop(); drawToasts(H - 60); return; }
   if (G.state === 'ach') { drawAch(); return; }
   if (G.state === 'settings') { drawSettings(); drawToasts(H - 60); return; }
@@ -4215,6 +4534,7 @@ function draw() {
   if (G.state === 'wikiv') { drawWikiV(); return; }
   if (G.state === 'profiles') { drawProfiles(); drawToasts(H - 124); return; }
   if (G.state === 'daily') { drawDaily(); drawToasts(H - 60); return; }
+  if (G.state === 'quests') { drawQuests(); return; }
   if (G.state === 'modes') { drawModes(); drawToasts(H - 60); return; }
 
   ctx.save();
@@ -4243,14 +4563,16 @@ function draw() {
     gr.addColorStop(0, 'rgba(255,0,60,0)'); gr.addColorStop(1, 'rgba(255,0,60,' + a.toFixed(3) + ')');
     ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
   }
-  if (G.state === 'play') drawControls();
+  if (G.state === 'play') { drawControls(); drawUltHud(); }
 
   if (G.banner.t > 0 && G.state !== 'dead') {
     ctx.globalAlpha = clamp(G.banner.t, 0, 1);
     txt(G.banner.text, W / 2, 132, fitSize(G.banner.text, W - 40, 30, 800), COL.gold);
     ctx.globalAlpha = 1;
   }
-  if (G.state === 'pause') {
+  if (G.state === 'sbx') {
+    drawSbx();
+  } else if (G.state === 'pause') {
     drawPause();
   } else if (G.state === 'levelup') {
     drawLevelUp();
@@ -4278,7 +4600,15 @@ function frame(now) {
   }
   uiTime += dt;
   G.lockT = Math.max(0, G.lockT - dt);
-  if (G.state === 'play') update(dt);
+  if (G.state === 'play') {
+    if (G.sandbox) {
+      const ts = G.sbx.ts;
+      for (let i = 0; i < Math.max(1, ts) && G.state === 'play'; i++) {
+        if (!G.sbx.spawn) { G.spawnT = 9; G.nextBoss = G.t + 999; G.nextEvent = G.t + 999; }
+        update(ts < 1 ? dt * ts : dt);
+      }
+    } else update(dt);
+  }
   else if (G.state === 'dead') ageParticles(dt);
   if (G.state !== 'play' && G.state !== 'dead') { for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0); }
   draw();
@@ -4287,12 +4617,13 @@ function frame(now) {
 
 resize();
 G = newGame();
-if (!M.v13) { M.v13 = true; saveMeta(); G.toasts.push({ s: 'Новое в 13.0: энциклопедия, профили, испытание дня', t: 6 }); }
+if (!M.v20) { M.v20 = true; saveMeta(); G.toasts.push({ s: '2.0: ульта (Q), серии убийств, ранг аккаунта и задания', t: 6 }); }
 if (refundNote) G.toasts.push({ s: 'Скины и арены убраны. Возврат: +' + refundNote + ' искр', t: 6 });
 window.__neonSurvivors = {
   get G() { return G; }, get M() { return M; }, input, frame, resize,
   layoutUI, menuLayout, shopLayout, achLayout, cardRects, startGame, spawnEnemy, castLightning, UPGRADES, HEROES, hurt, settleRun, SHOP, SKINS, TRAILS, shopRows, shopAct, revive, setTab: t => { shopTab = t; }, updateWeapons2, drawBackdrop, ARENAS, BULLETS, scrollMap, curList, listTap,
   wikiData, WIKI_CATS, PROF, dailyInfo, startDaily, profNew, profDelete, profSwitch, wvLayout, wikiLayout, profLayout, dailyLayout, setWiki: (c, i) => { wikiCat = c; wikiSel = i; wvCache = null; }, setProfSel: i => { profSel = i; },
+  startSandbox, sbxRows, sbxLayout, setSbxTab: i => { sbxTab = i; }, useUlt, todayQuests, progressRun, accRank, devTap, ultBtn, sbxBtn, questLayout,
   size: () => ({ W, H }), saveRun, resumeRun, quitRun, endRun, hasSavedRun, bankSavedRun, runCoins, enrageT, shopTabs: () => TABS, TUNE, DIFF, ACH, EVOS, evoCards, runEvent, unlock, killEnemy, openLevelUp, choose, hitEnemy, cycleDiff, saveMeta, MODES, MUTS, pickMode, addMut, win, S, reroll, skipLevel, pauseLayout, levelBtns, listLayout, SET_ROWS
 };
 requestAnimationFrame(frame);
