@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v3.5';
+const VERSION_LABEL = 'v3.6';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -4622,14 +4622,19 @@ function drawHud() {
   if (G.bliz) hline('МЕТЕЛЬ', '#9fe8ff');
   if (G.mid === 'chaos') G.muts.forEach(m => hline(m.name, COL.violet));
 
-  const boss = G.enemies.find(e => e.type === 'boss' && !e.dead);
-  if (boss) {
-    const bw2 = W - 124, bk = clamp(boss.hp / boss.maxHp, 0, 1);
-    txt(boss.title || BOSS_NAMES[boss.pat], 14, 49, 11, boss.color, 'left', 800);
-    cham(14, 57, bw2, 10, 4); ctx.fillStyle = '#2a1420'; ctx.fill();
-    if (bk > 0) { cham(14, 57, Math.max(8, bw2 * bk), 10, 4); ctx.fillStyle = boss.color; ctx.fill(); }
-    cham(14, 57, bw2, 10, 4); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.stroke();
-    glow(14 + bw2 * bk, 62, 16, boss.color, 0.8);
+  const bosses = G.enemies.filter(e => e.type === 'boss' && !e.dead);
+  if (bosses.length) {
+    const shown = bosses.slice(0, 4), gap = 8, bw2 = W - 124, sw = (bw2 - gap * (shown.length - 1)) / shown.length;
+    shown.forEach((boss, i) => {
+      const x = 14 + i * (sw + gap), bk = clamp(boss.hp / boss.maxHp, 0, 1);
+      let name = boss.title || BOSS_NAMES[boss.pat];
+      if (i === shown.length - 1 && bosses.length > shown.length) name += ' +' + (bosses.length - shown.length);
+      txt(name, x, 49, fitSize(name, sw, 11, 800), boss.color, 'left', 800);
+      cham(x, 57, sw, 10, 4); ctx.fillStyle = '#2a1420'; ctx.fill();
+      if (bk > 0) { cham(x, 57, Math.max(8, sw * bk), 10, 4); ctx.fillStyle = boss.color; ctx.fill(); }
+      cham(x, 57, sw, 10, 4); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.stroke();
+      glow(x + sw * bk, 62, 16, boss.color, 0.8);
+    });
   }
 }
 
