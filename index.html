@@ -7,13 +7,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Искра">
+<meta name="apple-mobile-web-app-title" content="Overglow">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="iskra-192.png">
-<link rel="apple-touch-icon" href="iskra-apple.png">
+<link rel="icon" type="image/png" href="og-192.png">
+<link rel="apple-touch-icon" href="og-apple.png">
 <style>html{background:#0a0a18;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
-<title>Искра</title>
-<meta name="claude:search" content="Искра (раньше Neon Survivors и NOVACORE): неоновая аркада-выживалка с видом сверху для телефона и компьютера. Двигаешься джойстиком или WASD, герой стреляет сам. 16 героев, 16 режимов со своими мирами, оружие и эволюции, боссы, задания дня, энциклопедия и магазин за искры. Похожа на Vampire Survivors.">
+<title>Overglow</title>
+<meta name="claude:search" content="Overglow (раньше Neon Survivors и NOVACORE): неоновая аркада-выживалка с видом сверху для телефона и компьютера. Двигаешься джойстиком или WASD, герой стреляет сам. 16 героев, 16 режимов со своими мирами, оружие и эволюции, боссы, задания дня, энциклопедия и магазин за искры. Похожа на Vampire Survivors.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;800&family=Russo+One&display=swap">
@@ -47,7 +47,7 @@ body {
 canvas { display: block; touch-action: none; }
 </style>
 
-<div id="stage"><canvas id="c" role="img" aria-label="Игра Искра"></canvas></div>
+<div id="stage"><canvas id="c" role="img" aria-label="Игра Overglow"></canvas></div>
 
 <script>
 (() => {
@@ -96,7 +96,7 @@ const SPAWN_TABLE = [
 const BOSS_NAMES = ['ГИГАНТ', 'РОЕВИК', 'ЗВЕЗДА', 'ЖНЕЦ', 'ВИХРЬ', 'ПРИЗРАК'];
 const BOSS_COLORS = ['#ff8fab', '#ffb347', '#c58bff', '#ff5ad1', '#ff7a59', '#a8b8ff'];
 const STAGE_NAMES = ['Неоновый квартал', 'Пурпурная пустошь', 'Ледяной сектор', 'Багровое ядро', 'Изумрудный разлом', 'Золотая бездна'];
-const VERSION_LABEL = 'v3.4';
+const VERSION_LABEL = 'v3.5';
 
 /* настройки баланса (можно менять на лету из отладки) */
 const TUNE = {
@@ -544,6 +544,7 @@ let M = (() => {
     v20: !!m.v20,
     v30: !!m.v30,
     v33: !!m.v33,
+    v35: !!m.v35,
     axp: typeof m.axp === 'number' ? m.axp : Math.floor(((m.stats || {}).kills || 0) / 5 + ((m.stats || {}).time || 0) + ((m.stats || {}).bosses || 0) * 60),
     quests: m.quests || null,
     wuse: Object.assign({}, m.wuse || {}),
@@ -4138,7 +4139,7 @@ function frame(now) {
 }
 
 /* ───────────── визуал 3.0 ───────────── */
-const GAME_NAME = 'Искра';
+const GAME_NAME = 'Overglow';
 const HEAD_FONT = '"Russo One", "Exo 2", system-ui, sans-serif';
 const fontFor = (size, weight) => size >= 28 ? '400 ' + size + 'px ' + HEAD_FONT : (weight || 800) + ' ' + size + 'px ' + FONT;
 const HEX6 = /^#[0-9a-f]{6}$/i;
@@ -5137,7 +5138,7 @@ function drawWorld() {
 
 resize();
 G = newGame();
-if (!M.v33) { M.v33 = true; saveMeta(); G.toasts.push({ s: 'Игра теперь называется «Искра»', t: 6 }); }
+if (!M.v35) { M.v35 = true; saveMeta(); G.toasts.push({ s: 'Игра теперь называется Overglow', t: 6 }); }
 if (refundNote) G.toasts.push({ s: 'Скины и арены убраны. Возврат: +' + refundNote + ' искр', t: 6 });
 window.__neonSurvivors = {
   get G() { return G; }, get M() { return M; }, input, frame, resize,

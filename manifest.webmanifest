@@ -1,6 +1,6 @@
 {
-  "name": "Искра",
-  "short_name": "Искра",
+  "name": "Overglow",
+  "short_name": "Overglow",
   "description": "Аркада-выживалка в неоновом стиле: оружие, боссы, герои и магазин улучшений.",
   "lang": "ru",
   "start_url": "./",
@@ -13,8 +13,8 @@
   "theme_color": "#0a0a18",
   "categories": ["games"],
   "icons": [
-    { "src": "iskra-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "iskra-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "iskra-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "og-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "og-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "og-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
