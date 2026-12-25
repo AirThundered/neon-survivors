@@ -1,6 +1,6 @@
 {
-  "name": "Novacore",
-  "short_name": "Novacore",
+  "name": "Искра",
+  "short_name": "Искра",
   "description": "Аркада-выживалка в неоновом стиле: оружие, боссы, герои и магазин улучшений.",
   "lang": "ru",
   "start_url": "./",
@@ -13,8 +13,8 @@
   "theme_color": "#0a0a18",
   "categories": ["games"],
   "icons": [
-    { "src": "nova-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "nova-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "nova-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "iskra-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iskra-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iskra-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

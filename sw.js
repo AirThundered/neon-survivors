@@ -2,10 +2,10 @@
 // Онлайн игра всегда берётся с сайта, так что новая версия приходит сама.
 // Без интернета открывается последняя сохранённая копия.
 // Меняй VERSION при каждом обновлении, чтобы старый кэш гарантированно очистился.
-const VERSION = 'v3.1.0';
+const VERSION = 'v3.4.0';
 const CACHE = 'neon-survivors-' + VERSION;
 const FILES = ['./', 'index.html', 'manifest.webmanifest'];
-const ICONS = ['nova-192.png', 'nova-512.png', 'nova-maskable.png', 'nova-apple.png'];
+const ICONS = ['iskra-192.png', 'iskra-512.png', 'iskra-maskable.png', 'iskra-apple.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES).then(() => Promise.allSettled(ICONS.map(f => c.add(f))))).then(() => self.skipWaiting()));
